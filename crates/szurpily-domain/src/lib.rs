@@ -1,5 +1,6 @@
 #![deny(warnings)]
 
+pub mod architecture;
 pub mod canal;
 pub mod coordinates;
 pub mod forest;

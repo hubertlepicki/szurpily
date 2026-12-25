@@ -1,11 +1,13 @@
 #![deny(warnings)]
 
+mod architecture;
 mod assets;
 mod camera;
 mod cli;
 mod foliage;
 mod grass_material;
 mod headless;
+mod mesh_kit;
 mod scene;
 mod terrain_builder;
 mod terrain_material;
@@ -24,6 +26,7 @@ use bevy::{
 use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
+    architecture::{init_architecture_materials, spawn_issue22_architectural_showcase},
     assets::workspace_assets_dir,
     camera::{explorer_camera_control, spawn_camera_components},
     cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
@@ -97,6 +100,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
                     spawn_baltic_foliage,
+                    (init_architecture_materials, spawn_issue22_architectural_showcase).chain(),
                     setup_interactive_camera,
                 ),
             )
@@ -143,6 +147,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
                     spawn_baltic_foliage,
+                    (init_architecture_materials, spawn_issue22_architectural_showcase).chain(),
                     setup_headless_camera,
                 ),
             )
