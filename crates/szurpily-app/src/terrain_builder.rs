@@ -317,11 +317,29 @@ fn build_kettle_pond_mesh(
     let mut colors = vec![[center_depth, 0.0, 0.0, 1.0]];
     let mut indices = Vec::new();
 
+    // Measure natural hollow rim along each ray so the pond water mesh never overhangs into open air
+    let mut ray_radii = vec![radius_m; segments];
+    for (s, ray_r) in ray_radii.iter_mut().enumerate() {
+        let angle = (s as f32 / segments as f32) * std::f32::consts::TAU;
+        let mut r = 2.0_f32;
+        while r < radius_m {
+            let pt = MapPoint::new(
+                center.east_m + angle.cos() * r,
+                center.north_m + angle.sin() * r,
+            );
+            if sampler.world_y(pt) >= water_y + 0.35 {
+                *ray_r = (r + 1.2).min(radius_m);
+                break;
+            }
+            r += 1.0;
+        }
+    }
+
     for r in 1..=rings {
         let frac = r as f32 / rings as f32;
-        let dist = radius_m * frac;
-        for s in 0..segments {
+        for (s, &ray_r) in ray_radii.iter().enumerate() {
             let angle = (s as f32 / segments as f32) * std::f32::consts::TAU;
+            let dist = ray_r * frac;
             let pt = MapPoint::new(
                 center.east_m + angle.cos() * dist,
                 center.north_m + angle.sin() * dist,

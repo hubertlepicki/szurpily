@@ -321,7 +321,7 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
         ],
         gate_side: 0,
         is_palisade: true,
-        haystack: Some(MapPoint::new(-172.0, -17.0)),
+        haystack: Some(MapPoint::new(-164.0, -16.5)),
         woodpile: Some((MapPoint::new(-173.5, -38.5), 0.25)),
         garden_plot: None,
     });
@@ -677,12 +677,20 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
         }
 
         let corners = rotated_rect_corners(yd.yard_center, yd.yard_half_w, yd.yard_half_d, yd.yaw);
-        let haystack = Some(offset_local(
-            yd.yard_center,
-            yd.yaw,
-            yd.yard_half_w * 0.52,
-            -yd.yard_half_d * 0.45,
-        ));
+        let haystack_candidates = [
+            offset_local(yd.yard_center, yd.yaw, yd.yard_half_w * 0.56, -yd.yard_half_d * 0.48),
+            offset_local(yd.yard_center, yd.yaw, -yd.yard_half_w * 0.56, -yd.yard_half_d * 0.48),
+            offset_local(yd.yard_center, yd.yaw, yd.yard_half_w * 0.56, yd.yard_half_d * 0.48),
+            offset_local(yd.yard_center, yd.yaw, -yd.yard_half_w * 0.56, yd.yard_half_d * 0.48),
+            offset_local(yd.yard_center, yd.yaw, 0.0, -yd.yard_half_d * 0.62),
+        ];
+        let haystack = haystack_candidates.into_iter().find(|&cand| {
+            !sampler.is_water(cand)
+                && buildings.iter().all(|b| {
+                    let min_clear = b.kind.spec().width_m.max(b.kind.spec().depth_m) * 0.55;
+                    cand.distance_to(b.center) >= min_clear
+                })
+        });
         let woodpile = Some((
             offset_local(
                 yd.yard_center,
@@ -796,6 +804,19 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             false,
         );
         let center = MapPoint::new((hpos.east_m + opos.east_m) * 0.5, (hpos.north_m + opos.north_m) * 0.5);
+        let haystack_candidates = [
+            offset_local(center, yaw, 6.2, 4.2),
+            offset_local(center, yaw, -6.2, 4.2),
+            offset_local(center, yaw, 6.2, -4.2),
+            offset_local(center, yaw, -6.2, -4.2),
+        ];
+        let haystack = haystack_candidates.into_iter().find(|&cand| {
+            !sampler.is_water(cand)
+                && buildings.iter().all(|b| {
+                    let min_clear = b.kind.spec().width_m.max(b.kind.spec().depth_m) * 0.55;
+                    cand.distance_to(b.center) >= min_clear
+                })
+        });
         yards.push(FencedYard {
             id: match idx {
                 0 => "outlying-yard-sw",
@@ -809,7 +830,7 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             corners: rotated_rect_corners(center, 11.5, 9.5, yaw).to_vec(),
             gate_side: 0,
             is_palisade: false,
-            haystack: Some(offset_local(center, yaw, 6.2, 4.2)),
+            haystack,
             woodpile: Some((offset_local(center, yaw, -6.5, -4.0), yaw)),
             garden_plot: Some((offset_local(center, yaw, -4.5, 5.2), yaw)),
         });
@@ -1207,10 +1228,11 @@ fn build_site12_rampart() -> Site12RampartPlan {
     let gate = GateTowerSpec {
         id: "site12-czajewszczyzna-gate",
         center: MapPoint::new(265.0, 200.0),
-        yaw_rad: (-0.18_f32).atan2(1.0), // Facing east-west along the Site 3b -> Site 12 track
+        // GateTowerSpec passage runs along local +/-Z; rotate +PI/2 so passage aligns with East-West track
+        yaw_rad: (-0.18_f32).atan2(1.0) + std::f32::consts::FRAC_PI_2,
         passage_width_m: 4.2,
-        left_height_m: 6.2,
-        right_height_m: 6.2,
+        left_height_m: 5.6,
+        right_height_m: 6.8,
         tower_depth_m: 3.6,
     };
 
@@ -1487,6 +1509,22 @@ mod tests {
                     plan.buildings[j].id,
                     plan.buildings[j].center
                 );
+            }
+        }
+
+        // Verify no yard haystack sits inside the Noble Zagroda retainers' house or any dwelling
+        for yard in &plan.yards {
+            if let Some(hay) = yard.haystack {
+                for b in &plan.buildings {
+                    let min_clear = b.kind.spec().width_m.min(b.kind.spec().depth_m) * 0.45;
+                    assert!(
+                        hay.distance_to(b.center) >= min_clear,
+                        "yard {} haystack ({hay:?}) collides with building {} ({:?})",
+                        yard.id,
+                        b.id,
+                        b.center
+                    );
+                }
             }
         }
     }

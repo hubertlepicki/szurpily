@@ -1,5 +1,6 @@
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -50,9 +51,9 @@ fn fragment(
     let xz = wp.xz;
     let depth_m = max(in.color.r, 0.0);
 
-    // Attenuate ripples smoothly with distance from camera so distant lakes stay glassy without moire
-    let cam_dist = length(pbr_input.world_position.xyz - pbr_input.V * 0.0);
-    let dist_fade = 1.0 - smoothstep(140.0, 620.0, length(wp));
+    // Attenuate ripples smoothly with true distance from the camera so distant lakes stay glassy without moire
+    let cam_dist = length(view.world_position.xyz - wp);
+    let dist_fade = 1.0 - smoothstep(140.0, 620.0, cam_dist);
     let eps = 0.35;
     let h_c = ripple_fbm(xz, water.time_secs);
     let h_x = ripple_fbm(xz + vec2<f32>(eps, 0.0), water.time_secs);

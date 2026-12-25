@@ -10,7 +10,13 @@ use bevy::{
     prelude::*,
     render::view::Tonemapping,
 };
-use szurpily_domain::presets::{CameraPreset, canonical_presets};
+use szurpily_domain::{
+    coordinates::{WorldPoint, world_to_map},
+    presets::{CameraPreset, canonical_presets},
+    props::walkable_surface_y,
+};
+
+use crate::terrain_builder::TerrainResource;
 
 #[derive(Component)]
 pub struct ExplorerCamera {
@@ -103,6 +109,7 @@ pub fn explorer_camera_control(
     keys: Res<ButtonInput<KeyCode>>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mouse_motion: Res<AccumulatedMouseMotion>,
+    terrain: Res<TerrainResource>,
     mut cameras: Query<(&mut Transform, &mut Projection, &mut ExplorerCamera)>,
 ) {
     let Ok((mut transform, mut projection, mut controller)) = cameras.single_mut() else {
@@ -189,12 +196,28 @@ pub fn explorer_camera_control(
     }
 
     if movement.length_squared() > 0.0 {
-        let speed = controller.walk_speed
+        let base_speed = if controller.free_fly {
+            controller.walk_speed
+        } else {
+            6.2
+        };
+        let speed = base_speed
             * if keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) {
                 controller.sprint_multiplier
             } else {
                 1.0
             };
         transform.translation += movement.normalize() * speed * time.delta_secs();
+    }
+
+    if !controller.free_fly {
+        let map_pt = world_to_map(WorldPoint::new(
+            transform.translation.x,
+            transform.translation.y,
+            transform.translation.z,
+        ));
+        let target_y = walkable_surface_y(&terrain.0, map_pt) + 1.75;
+        let alpha = (time.delta_secs() * 14.0).clamp(0.0, 1.0);
+        transform.translation.y = transform.translation.y.lerp(target_y, alpha);
     }
 }

@@ -1,28 +1,72 @@
-# Szurpiły · 1270 AD (v2 — Rust + Bevy Vulkan)
+# Szurpiły · 1270 AD (Rust + Bevy Vulkan)
 
-Archaeologically grounded 3D reconstruction of the Yotvingian (*Jaćwingowie*) hillfort and settlement complex at **Szurpiły** (Suwałki Landscape Park, NE Poland) around **1270 AD** (Marcin Engel's Phase I), built in Rust + Bevy 0.20 on Vulkan.
+An archaeologically grounded, explorable 3D reconstruction of the Yotvingian (*Jaćwingowie*) hillfort and settlement complex at **Szurpiły** (Suwałki Landscape Park, NE Poland) around **1270 AD** (Marcin Engel's **Phase I**), built in **Rust + Bevy 0.20 (Vulkan)**.
 
 *(The earlier Babylon.js browser prototype is archived under git tag `v1-babylon-demo`.)*
 
-## Workspace Layout
+## Historical & GIS Grounding
 
-- `crates/szurpily-domain` — Pure Rust library for metric `EPSG:2180` coordinates, terrain sampling, water basins, fortifications, and settlement layout rules.
-- `crates/szurpily-app` — Bevy 0.20 Vulkan renderer, interactive walk/free-fly explorer, and headless Vulkan screenshot CLI.
-- `references/` & `chatgpt_story1.md` — Authoritative Polish Geoportal (GUGiK) LiDAR GIS references, Marcin Engel / Tomasz Żebrowski / Cezary Sobczak plates, and historical synthesis.
+- **Real Topography:** Built directly from Polish Geoportal (GUGiK) 1 m LiDAR DTM (`EPSG:2180`, `NMT GRID1`) with a `1024 m × 1024 m` 1 m core seamlessly stitched to a `4096 m × 4096 m` 4 m outer Suwałki basin (`1 unit = 1 meter`, Lake Szurpiły `183.34 m` ASL = `Y = 0.0 m`).
+- **Reconstructed 1270 Complex (~400–500 permanent residents):**
+  - **Góra Zamkowa Hillfort:** Double box-timber (*skrzyniowe*) ramparts with stone-earth glacis and shingled fighting galleries, twin-towered Lower South Gate, Lower SE Gate, asymmetric NE Upper Bastion Gate (Engel p. 171), stone-paved interior defender's road, *majdan* garrison halls, central signal watchtower, and Yotvingian shield racks.
+  - **Przekop Canal & Oak Trestle Bridge:** Water-filled 1270 defensive channel connecting Lakes Kluczysko and Szurpiły, crossed by an arched oak trestle bridge.
+  - **Targowisko Market & Craft Quarter (Site 4 North):** 12 varied Baltic linen/reed market stalls, blacksmith's forge, potter's updraft kiln, artisan dwellings, drainage ditches (*rynsztoki*), timber boat jetty on Lake Kluczysko with carved oak dugout canoes (*dłubanki*), and curved eastern shore palisade.
+  - **Podgrodzie & Noble *Zagroda* (Site 4 South/West):** 22 organically rotated fenced homestead yards + 6 satellite farmsteads around the lakes with `7 m × 6 m` notched-log dwellings on sloped earthen-turf pads and low glacial fieldstone/corner boulder *podwalina* footings, post-built barns, elevated granaries, haystacks, firewood stacks, vegetable plots, and curved timber boardwalks; plus the palisaded Noble *Zagroda* (`11 m × 7 m` chief's hall).
+  - **Site 3b & Site 12:** 13 log dwellings and 8 outbuildings clustered around the natural glacial retention pond on Góra Zamkowa's east slope with a water-drawing deck and track to the Lower SE Gate; Site 12 eastern stone-earth rampart & gatehouse spanning between Lake Szurpiły and Lake Jegłówek.
+  - **Wider Landscape:** 14 terrain-draped furrowed arable grain fields (barley, rye, oats) with harvested stooks, Mosiężysko cremation stone settings (Site 8a), Pustelnia peninsula & timber causeway pilings, Lake Jegłówek & eastern ridge watchtowers, and 5-species Baltic mixed forest (Scots pine, Norway spruce, oak, silver birch, black alder).
 
-## Commands
+## Setup & Asset Fetching
+
+Committed GIS LiDAR binaries (`assets/gis/`) and AI-generated Baltic foliage cards / historical textures (`assets/generated/`) are included in the repository. CC0 photoscanned PBR textures and Poly Haven nature/craft glTF models are downloaded reproducibly via `assets/manifest.toml`:
 
 ```bash
-# Run domain and CLI unit tests
+# Optional: re-fetch Polish Geoportal 1 m LiDAR DTM core + 4 km outer horizon
+python3 scripts/fetch_gis.py
+
+# Required once on a fresh clone: fetch CC0 ambientCG & Poly Haven PBR textures/models
+python3 scripts/fetch_assets.py
+```
+
+## Running & Controls
+
+```bash
+# Interactive Vulkan launch (optimized release build recommended)
+cargo run --release -p szurpily-app
+
+# Launch directly at a specific canonical viewpoint (e.g. targowisko-market, canal-bridge)
+cargo run --release -p szurpily-app -- --preset targowisko-market
+```
+
+| Input | Action |
+|---|---|
+| `W` `A` `S` `D` / Arrow keys | Move (walk along terrain/bridge or free-fly) |
+| `Shift` | Sprint |
+| Left/Right mouse drag | Look around |
+| `F` | Toggle **Ground Walk** (clamped to terrain & canal bridge deck) / **Free-Fly** |
+| `Space` / `E` and `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
+| `1`–`9`, `0` | Jump to the 10 canonical historical viewpoints |
+| `H` | Toggle minimal district/controls HUD overlay |
+
+## Drop-In `.glb` Hero Prop Overrides
+
+Place any metric Y-up `.glb` model at `assets/models/props/<name>.glb` (`dugout_canoe.glb`, `wooden_cart.glb`, `barrel.glb`, `wicker_basket.glb`, `ceramic_pot.glb`, `grain_sack.glb`, `charcoal_heap.glb`) to automatically override the built-in prop at startup without code changes. See [assets/models/props/README.md](assets/models/props/README.md).
+
+## Verification & Headless Visual QA
+
+```bash
+# Run all pure-domain and CLI tests (enforces #![deny(warnings)])
 cargo test --workspace
 
-# Strict lint check
-cargo clippy --workspace --all-targets -- -D warnings
+# Build optimized release binary
+cargo build --release
 
-# Interactive Vulkan launch (WASD move, Shift sprint, click-drag look, F toggle walk/fly, 1-9/0 camera presets)
-cargo run -p szurpily-app
-
-# Headless Vulkan screenshot capture (single preset or all 10 canonical viewpoints)
-cargo run -p szurpily-app -- --capture-preset skeleton --out qa_output/skeleton.png
-cargo run -p szurpily-app -- --capture-all --out-dir qa_output
+# Capture all 10 canonical 1280x720 headless Vulkan screenshots
+cargo run -p szurpily-app -- --capture-all --out-dir qa_output/final
 ```
+
+## Authoritative Sources
+
+- `references/szurpily-1270-research-and-architecture.md` & `chatgpt_story1.md`
+- **Marcin Engel**, *Jaćwieskie ośrodki grodowe w IX–XIII wieku* (`references/images/engel_p*.png`)
+- **Tomasz Żebrowski & Cezary Sobczak** 3D archaeological visualizations (`references/images/03_plan_gory_zamkowej.png`, `04_podgrodzie_rekonstrukcja.png`, `izba_pamieci_gora_zamkowa.jpg`)
+- **Polish Geoportal (GUGiK)** 1 m LiDAR DTM (`NMT GRID1`, `EPSG:2180`)

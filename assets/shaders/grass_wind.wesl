@@ -39,6 +39,7 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex_in.instance_index);
     out.uv = vertex.uv;
     out.color = vertex.color;
+    out.instance_index = vertex_in.instance_index;
     return out;
 }
 

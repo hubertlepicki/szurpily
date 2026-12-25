@@ -110,25 +110,26 @@ pub fn plan_hillfort() -> HillfortPlan {
     let se_yaw = heading_world(MapPoint::new(112.0, 174.0), marks.lower_se_gate);
     let ne_yaw = heading_world(MapPoint::new(72.0, 260.0), marks.summit);
 
-    // Note Engel p. 171: Upper NE gate is strongly asymmetric — taller northern bastion tower!
+    // Per Engel pp. 171-173: all three gates are asymmetric with taller flanking bastions,
+    // and the Lower SE Gate serves as the principal entrance with a taller northern bastion.
     let gates = vec![
         GateTowerSpec {
             id: "lower-south-gate",
             center: marks.lower_south_gate,
             yaw_rad: south_yaw,
             passage_width_m: 4.4,
-            left_height_m: 7.4,
-            right_height_m: 7.4,
+            left_height_m: 6.4,
+            right_height_m: 7.8,
             tower_depth_m: 4.2,
         },
         GateTowerSpec {
             id: "lower-se-gate",
             center: marks.lower_se_gate,
             yaw_rad: se_yaw,
-            passage_width_m: 4.2,
-            left_height_m: 6.4,
-            right_height_m: 6.4,
-            tower_depth_m: 3.8,
+            passage_width_m: 4.4,
+            left_height_m: 6.2,
+            right_height_m: 8.4, // Principal lower entrance with taller northern flank (Engel p. 172)
+            tower_depth_m: 4.2,
         },
         GateTowerSpec {
             id: "upper-ne-asymmetric-gate",

@@ -881,7 +881,8 @@ fn spawn_crop_field(
         let edge_u = (u.min(1.0 - u) * 6.0).clamp(0.0, 1.0);
         let edge_v = (v.min(1.0 - v) * 6.0).clamp(0.0, 1.0);
         let edge = edge_u * edge_v;
-        let furrow = (v * rows as f32 * std::f32::consts::PI).sin() * 0.09 * edge;
+        // True alternating ploughed furrow crest/trough at every integer row (avoids sin(r*PI)==0)
+        let furrow = if r % 2 == 0 { 0.10 } else { -0.05 } * edge;
         let lift = -0.10 + 0.24 * edge + furrow;
         Vec3::from_array(map_height_to_world(pt, sampler.world_y(pt) + lift).to_array())
     };
@@ -895,8 +896,8 @@ fn spawn_crop_field(
         let edge_u = (u.min(1.0 - u) * 5.0).clamp(0.0, 1.0);
         let edge_v = (v.min(1.0 - v) * 5.0).clamp(0.0, 1.0);
         let edge = edge_u * edge_v;
-        let ridge = (v * rows as f32 * std::f32::consts::PI).sin().abs() * 0.20 * edge;
-        let lift = -0.06 + 0.34 * edge + ridge;
+        let ridge = if r % 2 == 0 { 0.18 } else { 0.02 } * edge;
+        let lift = -0.06 + 0.30 * edge + ridge;
         Vec3::from_array(map_height_to_world(pt, sampler.world_y(pt) + lift).to_array())
     };
 

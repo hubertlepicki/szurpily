@@ -3,8 +3,7 @@ use std::{collections::VecDeque, fs, path::Path};
 use crate::{
     canal::{canal_carve_weight, carved_world_y},
     coordinates::{
-        CORE_WORLD_SIZE_M, LAKE_SZURPILY_ELEVATION_M, MapPoint, OUTER_WORLD_SIZE_M,
-        lake_water_world_y, lakes, landmarks,
+        CORE_WORLD_SIZE_M, MapPoint, OUTER_WORLD_SIZE_M, lake_water_world_y, lakes, landmarks,
     },
 };
 
@@ -247,6 +246,11 @@ impl TerrainSampler {
         None
     }
 
+    pub fn water_basin_id(&self, point: MapPoint) -> Option<&'static str> {
+        self.lake_index_at(point)
+            .and_then(|idx| lakes().get(idx).map(|l| l.id))
+    }
+
     pub fn is_water(&self, point: MapPoint) -> bool {
         self.water_surface_world_y(point).is_some()
     }
@@ -399,14 +403,6 @@ fn flood_fill_lakes(grid: &HeightGrid) -> Vec<i8> {
                     queue.push_back(nb);
                 }
             }
-        }
-    }
-
-    // Catch outer-basin northern/southern extensions of Lake Szurpiły at datum level
-    let szurpily_max = LAKE_SZURPILY_ELEVATION_M + SHORE_TOLERANCE_M;
-    for idx in 0..(n * n) {
-        if ids[idx] == -1 && grid.decode(grid.samples[idx]) <= szurpily_max {
-            ids[idx] = 0;
         }
     }
 

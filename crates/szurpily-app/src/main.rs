@@ -8,7 +8,9 @@ mod foliage;
 mod grass_material;
 mod headless;
 mod hillfort;
+mod hud;
 mod mesh_kit;
+mod props;
 mod scene;
 mod settlement;
 mod terrain_builder;
@@ -36,6 +38,8 @@ use crate::{
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
     hillfort::spawn_hillfort_and_bridge,
+    hud::{setup_explorer_hud, update_explorer_hud},
+    props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
     scene::setup_baltic_atmosphere_and_sun,
     settlement::spawn_full_1270_settlement,
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
@@ -108,17 +112,21 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         init_architecture_materials,
                         spawn_hillfort_and_bridge,
                         spawn_full_1270_settlement,
+                        spawn_micro_props_and_smoke,
                     )
                         .chain(),
                     setup_interactive_camera,
+                    setup_explorer_hud,
                 ),
             )
             .add_systems(
                 Update,
                 (
                     explorer_camera_control,
+                    update_explorer_hud,
                     animate_water_system,
                     animate_grass_wind_system,
+                    animate_smoke_and_fire_system,
                 ),
             );
 
@@ -160,6 +168,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         init_architecture_materials,
                         spawn_hillfort_and_bridge,
                         spawn_full_1270_settlement,
+                        spawn_micro_props_and_smoke,
                     )
                         .chain(),
                     setup_headless_camera,
@@ -171,6 +180,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     drive_headless_capture,
                     animate_water_system,
                     animate_grass_wind_system,
+                    animate_smoke_and_fire_system,
                 ),
             );
 
