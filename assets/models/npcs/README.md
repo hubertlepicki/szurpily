@@ -4,6 +4,7 @@ Any metric Y-up `.glb` character model placed in this directory with a matching 
 
 - `blacksmith.glb`
 - `potter.glb`
+- `beekeeper.glb`
 - `merchant.glb`
 - `noble_elder.glb`
 - `guard.glb`

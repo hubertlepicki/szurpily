@@ -14,6 +14,7 @@ pub enum NpcFaction {
 pub enum NpcRole {
     Blacksmith,
     Potter,
+    Beekeeper,
     Merchant,
     NobleElder,
     Guard,
@@ -30,6 +31,7 @@ impl NpcRole {
         match self {
             Self::Blacksmith => "blacksmith",
             Self::Potter => "potter",
+            Self::Beekeeper => "beekeeper",
             Self::Merchant => "merchant",
             Self::NobleElder => "noble_elder",
             Self::Guard => "guard",
@@ -61,6 +63,7 @@ pub enum CarriedItem {
     NetBundle,
     WoodenPaddle,
     WovenBasket,
+    BeeSmoker,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +84,7 @@ pub enum WorkKind {
     TradingAtStall,
     FishingWithRod,
     HaulingNets,
+    TendingBeehives,
 }
 
 #[derive(Debug, Clone)]
@@ -1440,6 +1444,37 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
         phase_offset: 1.6,
     });
 
+    // Yotvingian Beekeeper (Bartnik) tending hollowed-log beehives & harvesting beeswax cakes
+    npcs.push(NpcActor {
+        id: "zygimantas-beekeeper",
+        display_name: "Žygimantas the Beekeeper",
+        role: NpcRole::Beekeeper,
+        faction: NpcFaction::Yotvingian,
+        district: "Noble Zagroda & Apiary Meadow",
+        dialogue: DialogueHook {
+            topic_id: "zygi_beekeeping_wax",
+            interaction_radius_m: 3.2,
+            greeting_hint: "Tending hollowed-log beehives and smoking combs for beeswax trade.",
+        },
+        attire: PeriodAttire {
+            tunic_rgb: [0.68, 0.58, 0.36],
+            cloak_rgb: Some([0.46, 0.38, 0.24]),
+            trousers_rgb: [0.30, 0.26, 0.20],
+            headgear: HeadgearKind::LinenHeadscarf,
+            has_mail_hauberk: false,
+            has_beard: true,
+            carried_item: CarriedItem::BeeSmoker,
+        },
+        behavior: NpcBehavior::WorkLoop {
+            station: MapPoint::new(-147.2, -1.6),
+            facing_yaw: 0.35,
+            work_kind: WorkKind::TendingBeehives,
+        },
+        mounted: false,
+        horse_coat_rgb: default_bay,
+        phase_offset: 2.3,
+    });
+
     npcs
 }
 
@@ -1557,6 +1592,7 @@ mod tests {
         );
         assert!(npcs.iter().any(|n| n.role == NpcRole::Blacksmith));
         assert!(npcs.iter().any(|n| n.role == NpcRole::Potter));
+        assert!(npcs.iter().any(|n| n.role == NpcRole::Beekeeper));
         assert!(
             npcs.iter().filter(|n| n.role == NpcRole::Merchant).count() >= 3,
             "expected >= 3 Targowisko merchants"

@@ -68,6 +68,15 @@ pub enum CropKind {
     Barley,
     Rye,
     Oats,
+    Fallow,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BeehivePlacement {
+    pub id: &'static str,
+    pub center: MapPoint,
+    pub yaw_rad: f32,
+    pub is_horizontal: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -93,6 +102,7 @@ pub struct SettlementPlan {
     pub paths: Vec<PathStrip>,
     pub site12_rampart: Site12RampartPlan,
     pub crop_fields: Vec<CropField>,
+    pub beehives: Vec<BeehivePlacement>,
     pub cremation_settings: Vec<CremationStoneSetting>,
 }
 
@@ -943,8 +953,8 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
     // 8. Site 12 Eastern Stone-Earth Rampart (Czajewszczyzna) spanning Lake Szurpiły -> Lake Jegłówek
     let site12_rampart = build_site12_rampart();
 
-    // 9. Extensive Patchwork Cleared Agricultural Strip Fields (barley, rye, oats — Engel paleobotany)
-    //    Framing Podgrodzie, southern terraces, western Lake Kluczysko hills, and Site 3b eastern slopes.
+    // 9. Extensive Patchwork Cleared Agricultural Strip Fields (30 strips: barley, rye, oats &
+    //    ploughed three-field fallow — scaled realistically for ~400-500 residents of 1270 Szurpiły).
     let crop_fields = vec![
         // Southwest & West slopes behind Podgrodzie
         CropField {
@@ -982,49 +992,147 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             yaw_rad: 0.56,
             crop: CropKind::Barley,
         },
-        // Southern agricultural terrace below Podgrodzie
         CropField {
-            center: MapPoint::new(-168.0, -186.0),
+            center: MapPoint::new(-296.0, -98.0),
+            width_m: 40.0,
+            depth_m: 22.0,
+            yaw_rad: 0.46,
+            crop: CropKind::Oats,
+        },
+        CropField {
+            center: MapPoint::new(-308.0, -138.0),
             width_m: 42.0,
             depth_m: 22.0,
+            yaw_rad: 0.38,
+            crop: CropKind::Fallow,
+        },
+        CropField {
+            center: MapPoint::new(-252.0, -184.0),
+            width_m: 38.0,
+            depth_m: 22.0,
+            yaw_rad: 0.28,
+            crop: CropKind::Barley,
+        },
+        CropField {
+            center: MapPoint::new(-298.0, -190.0),
+            width_m: 36.0,
+            depth_m: 20.0,
+            yaw_rad: 0.32,
+            crop: CropKind::Rye,
+        },
+        // Extensive southern agricultural terraces below Podgrodzie (2 tiers of strip fields)
+        CropField {
+            center: MapPoint::new(-168.0, -186.0),
+            width_m: 38.0,
+            depth_m: 20.0,
             yaw_rad: -0.18,
             crop: CropKind::Barley,
         },
         CropField {
             center: MapPoint::new(-122.0, -188.0),
-            width_m: 40.0,
-            depth_m: 22.0,
+            width_m: 36.0,
+            depth_m: 20.0,
             yaw_rad: -0.28,
             crop: CropKind::Rye,
         },
         CropField {
-            center: MapPoint::new(-84.0, -184.0),
+            center: MapPoint::new(-82.0, -184.0),
+            width_m: 32.0,
+            depth_m: 19.0,
+            yaw_rad: -0.36,
+            crop: CropKind::Oats,
+        },
+        CropField {
+            center: MapPoint::new(-214.0, -218.0),
+            width_m: 40.0,
+            depth_m: 22.0,
+            yaw_rad: 0.14,
+            crop: CropKind::Rye,
+        },
+        CropField {
+            center: MapPoint::new(-164.0, -220.0),
+            width_m: 40.0,
+            depth_m: 22.0,
+            yaw_rad: -0.12,
+            crop: CropKind::Oats,
+        },
+        CropField {
+            center: MapPoint::new(-116.0, -222.0),
+            width_m: 38.0,
+            depth_m: 22.0,
+            yaw_rad: -0.22,
+            crop: CropKind::Fallow,
+        },
+        CropField {
+            center: MapPoint::new(-72.0, -218.0),
             width_m: 34.0,
             depth_m: 20.0,
-            yaw_rad: -0.36,
+            yaw_rad: -0.32,
+            crop: CropKind::Barley,
+        },
+        CropField {
+            center: MapPoint::new(-194.0, -254.0),
+            width_m: 42.0,
+            depth_m: 22.0,
+            yaw_rad: 0.08,
+            crop: CropKind::Barley,
+        },
+        CropField {
+            center: MapPoint::new(-142.0, -256.0),
+            width_m: 42.0,
+            depth_m: 22.0,
+            yaw_rad: -0.16,
+            crop: CropKind::Rye,
+        },
+        CropField {
+            center: MapPoint::new(-92.0, -252.0),
+            width_m: 36.0,
+            depth_m: 20.0,
+            yaw_rad: -0.26,
             crop: CropKind::Oats,
         },
         // Sunlit western hillside across Lake Kluczysko (visible in aerial, Podgrodzie, and Noble Zagroda views)
         CropField {
-            center: MapPoint::new(-264.0, 152.0),
-            width_m: 36.0,
-            depth_m: 20.0,
+            center: MapPoint::new(-264.0, 146.0),
+            width_m: 32.0,
+            depth_m: 18.0,
             yaw_rad: 0.32,
             crop: CropKind::Barley,
         },
         CropField {
-            center: MapPoint::new(-262.0, 184.0),
-            width_m: 38.0,
-            depth_m: 22.0,
+            center: MapPoint::new(-270.0, 192.0),
+            width_m: 32.0,
+            depth_m: 18.0,
             yaw_rad: 0.24,
             crop: CropKind::Rye,
         },
         CropField {
-            center: MapPoint::new(-244.0, 212.0),
-            width_m: 34.0,
-            depth_m: 19.0,
+            center: MapPoint::new(-244.0, 224.0),
+            width_m: 32.0,
+            depth_m: 18.0,
             yaw_rad: 0.44,
             crop: CropKind::Oats,
+        },
+        CropField {
+            center: MapPoint::new(-312.0, 164.0),
+            width_m: 34.0,
+            depth_m: 19.0,
+            yaw_rad: 0.26,
+            crop: CropKind::Fallow,
+        },
+        CropField {
+            center: MapPoint::new(-314.0, 200.0),
+            width_m: 34.0,
+            depth_m: 19.0,
+            yaw_rad: 0.30,
+            crop: CropKind::Barley,
+        },
+        CropField {
+            center: MapPoint::new(-292.0, 236.0),
+            width_m: 34.0,
+            depth_m: 19.0,
+            yaw_rad: 0.38,
+            crop: CropKind::Rye,
         },
         // Eastern agricultural slopes framing Site 3b & Site 12
         CropField {
@@ -1047,6 +1155,87 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             depth_m: 16.0,
             yaw_rad: -0.46,
             crop: CropKind::Oats,
+        },
+        CropField {
+            center: MapPoint::new(288.0, 224.0),
+            width_m: 36.0,
+            depth_m: 20.0,
+            yaw_rad: -0.58,
+            crop: CropKind::Barley,
+        },
+        CropField {
+            center: MapPoint::new(304.0, 256.0),
+            width_m: 36.0,
+            depth_m: 20.0,
+            yaw_rad: -0.48,
+            crop: CropKind::Rye,
+        },
+    ];
+
+    // 9b. Yotvingian Log-Hive Apiary (Pasieka Kłodowa — hollowed-log upright & horizontal hives
+    //     for forest honey and beeswax, one of 1270 Szurpiły's signature trade exports).
+    let beehives = vec![
+        // Main sunny meadow apiary west of Targowisko & north of Noble Zagroda
+        BeehivePlacement {
+            id: "beehive-main-01",
+            center: MapPoint::new(-144.0, -4.5),
+            yaw_rad: 0.42,
+            is_horizontal: false,
+        },
+        BeehivePlacement {
+            id: "beehive-main-02",
+            center: MapPoint::new(-147.2, -3.6),
+            yaw_rad: 0.52,
+            is_horizontal: true,
+        },
+        BeehivePlacement {
+            id: "beehive-main-03",
+            center: MapPoint::new(-150.5, -2.5),
+            yaw_rad: 0.35,
+            is_horizontal: false,
+        },
+        BeehivePlacement {
+            id: "beehive-main-04",
+            center: MapPoint::new(-153.8, -1.8),
+            yaw_rad: 0.48,
+            is_horizontal: false,
+        },
+        BeehivePlacement {
+            id: "beehive-main-05",
+            center: MapPoint::new(-145.6, -0.8),
+            yaw_rad: 0.60,
+            is_horizontal: true,
+        },
+        BeehivePlacement {
+            id: "beehive-main-06",
+            center: MapPoint::new(-149.2, 0.2),
+            yaw_rad: 0.30,
+            is_horizontal: false,
+        },
+        BeehivePlacement {
+            id: "beehive-main-07",
+            center: MapPoint::new(-152.5, 1.0),
+            yaw_rad: 0.45,
+            is_horizontal: true,
+        },
+        // Eastern orchard/forest-edge hives near Site 3b
+        BeehivePlacement {
+            id: "beehive-site3b-01",
+            center: MapPoint::new(212.0, 206.0),
+            yaw_rad: -0.95,
+            is_horizontal: false,
+        },
+        BeehivePlacement {
+            id: "beehive-site3b-02",
+            center: MapPoint::new(214.8, 208.2),
+            yaw_rad: -0.82,
+            is_horizontal: true,
+        },
+        BeehivePlacement {
+            id: "beehive-site3b-03",
+            center: MapPoint::new(217.2, 210.5),
+            yaw_rad: -1.05,
+            is_horizontal: false,
         },
     ];
 
@@ -1085,6 +1274,7 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
         paths,
         site12_rampart,
         crop_fields,
+        beehives,
         cremation_settings,
     }
 }
@@ -1558,6 +1748,120 @@ mod tests {
                         dist
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn expands_crop_fields_and_places_beehives_on_dry_land_clear_of_buildings_and_forest() {
+        let sampler = load_sampler();
+        let plan = plan_settlement(&sampler);
+
+        assert!(
+            plan.crop_fields.len() >= 28,
+            "expected >= 28 agricultural strip fields for 400-500 residents, got {}",
+            plan.crop_fields.len()
+        );
+        assert!(
+            plan.crop_fields.iter().any(|f| f.crop == CropKind::Fallow),
+            "expected three-field ploughed fallow strips"
+        );
+        assert!(
+            plan.beehives.len() >= 8,
+            "expected >= 8 Yotvingian log beehives, got {}",
+            plan.beehives.len()
+        );
+
+        let field_obbs: Vec<[MapPoint; 4]> = plan
+            .crop_fields
+            .iter()
+            .map(|f| footprint_corners(f.center, f.width_m * 0.5, f.depth_m * 0.5, f.yaw_rad))
+            .collect();
+        for (i, field) in plan.crop_fields.iter().enumerate() {
+            let corners = field_obbs[i];
+            assert!(
+                !sampler.is_water(field.center),
+                "crop field at {:?} enters water",
+                field.center
+            );
+            assert!(
+                crate::forest::is_in_1270_clearing(field.center),
+                "crop field at {:?} is not cleared of forest",
+                field.center
+            );
+            for c in corners {
+                assert!(
+                    !sampler.is_water(c),
+                    "crop field {:?} corner {:?} enters water",
+                    field.center,
+                    c
+                );
+                assert!(
+                    crate::forest::is_in_1270_clearing(c),
+                    "crop field {:?} corner {:?} is not cleared of forest",
+                    field.center,
+                    c
+                );
+            }
+            for j in (i + 1)..plan.crop_fields.len() {
+                assert!(
+                    !obbs_overlap(&field_obbs[i], &field_obbs[j], 0.2),
+                    "crop fields {:?} and {:?} overlap",
+                    field.center,
+                    plan.crop_fields[j].center
+                );
+            }
+            for b in &plan.buildings {
+                let bs = b.kind.spec();
+                let b_obb = footprint_corners(b.center, bs.width_m * 0.5, bs.depth_m * 0.5, b.yaw_rad);
+                assert!(
+                    !obbs_overlap(&field_obbs[i], &b_obb, 0.5),
+                    "crop field {:?} overlaps building {}",
+                    field.center,
+                    b.id
+                );
+            }
+            for ring in &plan.cremation_settings {
+                assert!(
+                    field.center.distance_to(ring.center)
+                        > field.width_m.max(field.depth_m) * 0.5 + 3.0,
+                    "crop field {:?} overlaps cremation ring {:?}",
+                    field.center,
+                    ring.center
+                );
+            }
+        }
+
+        for (hi, hive) in plan.beehives.iter().enumerate() {
+            assert!(
+                !sampler.is_water(hive.center),
+                "beehive {} sits in water at {:?}",
+                hive.id,
+                hive.center
+            );
+            assert!(
+                crate::forest::is_in_1270_clearing(hive.center),
+                "beehive {} is not in clearing at {:?}",
+                hive.id,
+                hive.center
+            );
+            for other in &plan.beehives[(hi + 1)..] {
+                assert!(
+                    hive.center.distance_to(other.center) >= 1.8,
+                    "beehives {} and {} are too close",
+                    hive.id,
+                    other.id
+                );
+            }
+            for b in &plan.buildings {
+                let s = b.kind.spec();
+                let min_d = s.width_m.max(s.depth_m) * 0.55 + 1.0;
+                assert!(
+                    hive.center.distance_to(b.center) >= min_d,
+                    "beehive {} clips building {}",
+                    hive.id,
+                    b.id
+                );
             }
         }
     }

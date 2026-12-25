@@ -3,8 +3,8 @@ use szurpily_domain::{
     architecture::BuildingKind,
     coordinates::{MapPoint, map_height_to_world},
     settlement::{
-        CremationStoneSetting, CropField, CropKind, FencedYard, PathKind, PathStrip,
-        plan_settlement,
+        BeehivePlacement, CremationStoneSetting, CropField, CropKind, FencedYard, PathKind,
+        PathStrip, plan_settlement,
     },
     terrain::TerrainSampler,
 };
@@ -209,12 +209,13 @@ pub fn spawn_full_1270_settlement(
         plan.site12_rampart.gate,
     );
 
-    // 5. Patchwork Cleared Agricultural Fields (Barley, Rye, Oats)
+    // 5. Patchwork Cleared Agricultural Fields (Barley, Rye, Oats & Ploughed Fallow)
     for field in &plan.crop_fields {
         let mat = match field.crop {
-            CropKind::Barley => &barley_mat,
-            CropKind::Rye => &rye_mat,
-            CropKind::Oats => &oats_mat,
+            CropKind::Barley => Some(&barley_mat),
+            CropKind::Rye => Some(&rye_mat),
+            CropKind::Oats => Some(&oats_mat),
+            CropKind::Fallow => None,
         };
         spawn_crop_field(
             &mut commands,
@@ -226,6 +227,23 @@ pub fn spawn_full_1270_settlement(
             *field,
         );
     }
+
+    // 5b. Yotvingian Log-Hive Apiaries (Pasieka Kłodowa — upright & horizontal log beehives + beeswax bench)
+    let wax_mat = load_cc0_pbr_material(
+        &asset_server,
+        &mut materials,
+        "rough_linen",
+        Vec2::new(3.0, 3.0),
+        Color::srgb(0.92, 0.78, 0.34),
+    );
+    spawn_apiary_beehives(
+        &mut commands,
+        &mut meshes,
+        &mats,
+        &wax_mat,
+        sampler,
+        &plan.beehives,
+    );
 
     // 6. Mosiężysko Cremation Ground (Site 8a: fieldstone rings & ritual hearths)
     spawn_mosiezysko_cremation_ground(
@@ -849,7 +867,7 @@ fn spawn_crop_field(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     mats: &ArchitectureMaterials,
-    crop_mat: &Handle<StandardMaterial>,
+    crop_mat: Option<&Handle<StandardMaterial>>,
     soil_mat: &Handle<StandardMaterial>,
     sampler: &TerrainSampler,
     field: CropField,
@@ -910,22 +928,26 @@ fn spawn_crop_field(
             // Counter-clockwise when viewed from +Y so terrain-draped soil & grain faces upward!
             soil.add_quad(s00, s01, s11, s10, 2.5);
 
-            let g00 = sample_crop(c, r);
-            let g10 = sample_crop(c + 1, r);
-            let g11 = sample_crop(c + 1, r + 1);
-            let g01 = sample_crop(c, r + 1);
-            stalks.add_quad(g00, g01, g11, g10, 2.2);
+            if crop_mat.is_some() {
+                let g00 = sample_crop(c, r);
+                let g10 = sample_crop(c + 1, r);
+                let g11 = sample_crop(c + 1, r + 1);
+                let g01 = sample_crop(c, r + 1);
+                stalks.add_quad(g00, g01, g11, g10, 2.2);
+            }
         }
     }
 
-    // Harvested grain stooks (small conical bundles of cut grain standing cleanly on the field)
-    let stook_profile = [(0.52_f32, 0.0_f32), (0.46, 0.38), (0.28, 0.85), (0.06, 1.28)];
-    for sx in [-0.32_f32, 0.0, 0.32] {
-        for sz in [-0.24_f32, 0.24] {
-            let pt = to_map(sx * field.width_m, sz * field.depth_m);
-            let gy = sampler.world_y(pt);
-            let base = Vec3::from_array(map_height_to_world(pt, gy + 0.08).to_array());
-            stalks.add_lathe(base, &stook_profile, 8, 1.0);
+    // Harvested grain stooks (small conical bundles of cut grain standing cleanly on planted fields)
+    if crop_mat.is_some() {
+        let stook_profile = [(0.52_f32, 0.0_f32), (0.46, 0.38), (0.28, 0.85), (0.06, 1.28)];
+        for sx in [-0.32_f32, 0.0, 0.32] {
+            for sz in [-0.24_f32, 0.24] {
+                let pt = to_map(sx * field.width_m, sz * field.depth_m);
+                let gy = sampler.world_y(pt);
+                let base = Vec3::from_array(map_height_to_world(pt, gy + 0.08).to_array());
+                stalks.add_lathe(base, &stook_profile, 8, 1.0);
+            }
         }
     }
 
@@ -951,15 +973,170 @@ fn spawn_crop_field(
             Visibility::default(),
         ))
         .id();
-    for (builder, mat) in [
-        (soil, soil_mat.clone()),
-        (stalks, crop_mat.clone()),
-        (border, mats.dark_timber.clone()),
-    ] {
-        let child = commands
-            .spawn((Mesh3d(meshes.add(builder.build())), MeshMaterial3d(mat)))
+    let soil_child = commands
+        .spawn((Mesh3d(meshes.add(soil.build())), MeshMaterial3d(soil_mat.clone())))
+        .id();
+    let border_child = commands
+        .spawn((
+            Mesh3d(meshes.add(border.build())),
+            MeshMaterial3d(mats.dark_timber.clone()),
+        ))
+        .id();
+    commands.entity(root).add_children(&[soil_child, border_child]);
+    if let Some(cmat) = crop_mat
+        && !stalks.is_empty()
+    {
+        let stalks_child = commands
+            .spawn((Mesh3d(meshes.add(stalks.build())), MeshMaterial3d(cmat.clone())))
             .id();
-        commands.entity(root).add_child(child);
+        commands.entity(root).add_child(stalks_child);
+    }
+}
+
+fn spawn_apiary_beehives(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &ArchitectureMaterials,
+    wax_mat: &Handle<StandardMaterial>,
+    sampler: &TerrainSampler,
+    beehives: &[BeehivePlacement],
+) {
+    let mut logs = MetricMeshBuilder::new();
+    let mut roofs = MetricMeshBuilder::new();
+    let mut dark = MetricMeshBuilder::new();
+    let mut stones = MetricMeshBuilder::new();
+    let mut wax = MetricMeshBuilder::new();
+
+    for hive in beehives {
+        let gy = sampler.world_y(hive.center);
+        let origin = Vec3::from_array(map_height_to_world(hive.center, gy).to_array());
+        let rot = Quat::from_rotation_y(hive.yaw_rad);
+        let to_world = |local: Vec3| origin + rot * local;
+
+        if hive.is_horizontal {
+            // Horizontal hollowed-log hive (ul leżak) resting on two notched trestle posts
+            for &lx in &[-0.48_f32, 0.48] {
+                logs.add_log(
+                    to_world(Vec3::new(lx, -0.35, -0.24)),
+                    to_world(Vec3::new(lx, 0.52, -0.18)),
+                    0.06,
+                    0.055,
+                    5,
+                    1.0,
+                );
+                logs.add_log(
+                    to_world(Vec3::new(lx, -0.35, 0.24)),
+                    to_world(Vec3::new(lx, 0.52, 0.18)),
+                    0.06,
+                    0.055,
+                    5,
+                    1.0,
+                );
+            }
+            logs.add_log(
+                to_world(Vec3::new(-0.72, 0.68, 0.0)),
+                to_world(Vec3::new(0.72, 0.72, 0.0)),
+                0.28,
+                0.26,
+                9,
+                1.2,
+            );
+            // Sloped bark/shingle rain cap
+            roofs.add_box(
+                to_world(Vec3::new(0.0, 0.98, 0.0)),
+                Vec3::new(1.56, 0.07, 0.78),
+                rot * Quat::from_rotation_x(0.18),
+                1.0,
+            );
+            // Small dark bee flight entrance slit
+            dark.add_box(
+                to_world(Vec3::new(0.0, 0.68, 0.27)),
+                Vec3::new(0.16, 0.05, 0.04),
+                rot,
+                0.5,
+            );
+        } else {
+            // Upright hollowed-log hive (ul stojak / kłoda) seated on flat fieldstones
+            stones.add_box(
+                to_world(Vec3::new(0.0, 0.06, 0.0)),
+                Vec3::new(0.68, 0.24, 0.68),
+                rot,
+                0.8,
+            );
+            logs.add_log(
+                to_world(Vec3::new(0.0, 0.14, 0.0)),
+                to_world(Vec3::new(0.0, 1.38, 0.0)),
+                0.29,
+                0.25,
+                9,
+                1.2,
+            );
+            // Two-slope timber/shingle cap protecting the log top from Baltic rain
+            for &side in &[-1.0_f32, 1.0] {
+                roofs.add_box(
+                    to_world(Vec3::new(side * 0.22, 1.48, 0.0)),
+                    Vec3::new(0.52, 0.06, 0.82),
+                    rot * Quat::from_rotation_z(-side * 0.42),
+                    1.0,
+                );
+            }
+            // Flight hole + tiny landing ledge facing sun
+            dark.add_box(
+                to_world(Vec3::new(0.0, 0.82, 0.27)),
+                Vec3::new(0.14, 0.05, 0.04),
+                rot,
+                0.5,
+            );
+            roofs.add_box(
+                to_world(Vec3::new(0.0, 0.77, 0.31)),
+                Vec3::new(0.22, 0.03, 0.10),
+                rot,
+                0.6,
+            );
+        }
+    }
+
+    // Beekeeper's work bench with golden beeswax cakes at the main apiary
+    let bench_pt = MapPoint::new(-148.6, -1.2);
+    let bgy = sampler.world_y(bench_pt);
+    let bo = Vec3::from_array(map_height_to_world(bench_pt, bgy).to_array());
+    let brot = Quat::from_rotation_y(0.42);
+    let btw = |l: Vec3| bo + brot * l;
+    for &(lx, lz) in &[(-0.55_f32, -0.22_f32), (0.55, -0.22), (-0.55, 0.22), (0.55, 0.22)] {
+        logs.add_log(btw(Vec3::new(lx, -0.3, lz)), btw(Vec3::new(lx, 0.76, lz)), 0.05, 0.045, 5, 1.0);
+    }
+    roofs.add_box(btw(Vec3::new(0.0, 0.78, 0.0)), Vec3::new(1.36, 0.07, 0.64), brot, 1.0);
+    for &wx in &[-0.26_f32, 0.14] {
+        wax.add_log(
+            btw(Vec3::new(wx, 0.82, 0.04)),
+            btw(Vec3::new(wx, 0.96, 0.04)),
+            0.16,
+            0.15,
+            8,
+            0.6,
+        );
+    }
+
+    let root = commands
+        .spawn((
+            Name::new("Yotvingian Log-Hive Apiaries"),
+            Transform::IDENTITY,
+            Visibility::default(),
+        ))
+        .id();
+    for (builder, mat) in [
+        (logs, mats.logs.clone()),
+        (roofs, mats.shingles.clone()),
+        (dark, mats.dark_interior.clone()),
+        (stones, mats.fieldstone.clone()),
+        (wax, wax_mat.clone()),
+    ] {
+        if !builder.is_empty() {
+            let child = commands
+                .spawn((Mesh3d(meshes.add(builder.build())), MeshMaterial3d(mat)))
+                .id();
+            commands.entity(root).add_child(child);
+        }
     }
 }
 
