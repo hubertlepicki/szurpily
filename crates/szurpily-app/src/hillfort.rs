@@ -154,7 +154,7 @@ pub fn spawn_rampart_ring(
 
             // 3. Smoothly flowing overhanging covered timber fighting gallery + shingled pent-roof
             let deck_y = glacis_h + crib_h;
-            let gallery_h = 1.65_f32;
+            let gallery_h = 2.25_f32;
             dark_timber.add_box(
                 w_mid + Vec3::Y * (deck_y + 0.08),
                 Vec3::new(slope_len + 0.42, 0.18, span.thickness_m + 0.35),
