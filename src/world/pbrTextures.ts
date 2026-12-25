@@ -86,6 +86,18 @@ export function createSettlementTextureLibrary(size = 256): SettlementTextureLib
   }
 }
 
+export interface HillfortTextureLibrary {
+  cobbleRoad: SurfaceMaps
+  rampartEarth: SurfaceMaps
+}
+
+export function createHillfortTextureLibrary(size = 256): HillfortTextureLibrary {
+  return {
+    cobbleRoad: createSurfaceMaps("cobble-road", size),
+    rampartEarth: createSurfaceMaps("rampart-earth", size),
+  }
+}
+
 registerSurface({
   id: "meadow",
   paint(surface, random) {
@@ -245,6 +257,50 @@ registerSurface({
     }
     for (let i = 0; i < surface.size * 0.08; i++) {
       surface.disc(random() * surface.size, random() * surface.size, 0.8, [160, 140, 112], 0.4, 0.9, 0.35)
+    }
+  },
+})
+
+registerSurface({
+  id: "cobble-road",
+  paint(surface, random) {
+    surface.fill([168, 160, 146], 0.42, 0.78)
+    const cols = 9
+    const rows = 14
+    for (let row = 0; row < rows; row++) {
+      const y = ((row + 0.5) / rows) * surface.size
+      const shift = row % 2 === 0 ? 0 : surface.size / cols / 2
+      for (let col = 0; col < cols; col++) {
+        const x = ((col + 0.5) / cols) * surface.size + shift
+        const tone = random()
+        const stone: RGB = tone > 0.66 ? [176, 168, 154] : tone > 0.33 ? [148, 140, 122] : [132, 124, 110]
+        surface.disc(x, y, surface.size / cols * 0.42, stone, 0.74, 0.55, 0.96)
+        surface.disc(x - 2, y - 2, surface.size / cols * 0.16, [196, 188, 174], 0.9, 0.4, 0.35)
+      }
+    }
+    for (let i = 0; i < surface.size * 0.08; i++) {
+      surface.stroke(random() * surface.size, random() * surface.size, 10 + random() * 18, random() * Math.PI, 1.2, [112, 104, 92], 0.28, 0.86)
+    }
+  },
+})
+
+registerSurface({
+  id: "rampart-earth",
+  paint(surface, random) {
+    surface.fill([154, 140, 112], 0.46, 0.86)
+    surface.shade(40, 0.35, [132, 118, 92], 0.08, 0.04)
+    const courses = 8
+    const pitch = surface.size / courses
+    for (let course = 0; course < courses; course++) {
+      const y = course * pitch + pitch * 0.5
+      const timber: RGB = random() > 0.5 ? [128, 108, 78] : [112, 94, 68]
+      surface.stroke(surface.size / 2, y - pitch * 0.28, surface.size * 1.05, 0, pitch * 0.16, timber, 0.7, 0.64)
+      surface.stroke(surface.size / 2, y + pitch * 0.28, surface.size * 1.05, 0, pitch * 0.16, timber, 0.66, 0.66)
+      for (let stone = 0; stone < 5; stone++) {
+        const x = random() * surface.size
+        const rock: RGB = random() > 0.5 ? [168, 160, 146] : [138, 130, 116]
+        surface.disc(x, y, 4 + random() * 7, rock, 0.78, 0.5, 0.9)
+      }
     }
   },
 })

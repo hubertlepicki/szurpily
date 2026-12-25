@@ -11,6 +11,7 @@ import { createForest } from "./world/forestBuilder"
 import { createMorphController, type SzurpilyMorph } from "./world/morphController"
 import { formatEraYear, initialMorphSnapshot, type ControllerMode } from "./world/morphState"
 import { landmarks, type Point } from "./world/szurpilyLayout"
+import { createHillfort } from "./world/hillfortBuilder"
 import { createSettlement } from "./world/settlementBuilder"
 import { createTerrain } from "./world/terrainBuilder"
 import { TerrainSampler, type TerrainMetadata } from "./world/terrainSampler"
@@ -21,8 +22,8 @@ const presets = {
   market: { label: "Market", at: landmarks.market, alpha: -1.62, beta: 1.08, radius: 160 },
   dialogue: { label: "Dialogue", at: landmarks.market, alpha: -2.35, beta: 1.16, radius: 60 },
   podgrodzie: { label: "Podgrodzie", at: landmarks.homesteads, alpha: -2.1, beta: 1.03, radius: 165 },
-  bridge: { label: "Bridge", at: landmarks.canalCrossing, alpha: -2.3, beta: 1.1, radius: 130 },
-  hillfort: { label: "Hillfort", at: landmarks.summit, alpha: -2.18, beta: 1.03, radius: 185 },
+  bridge: { label: "Bridge", at: { x: -58, z: 72 }, alpha: -2.15, beta: 1.22, radius: 48 },
+  hillfort: { label: "Hillfort", at: { x: 36, z: 238 }, alpha: -2.55, beta: 1.15, radius: 42 },
 } as const
 
 const eraBlend = {
@@ -39,8 +40,8 @@ const groundViews = {
   market: { x: -104, z: -18, lookAt: landmarks.summit, pitch: -0.05 },
   dialogue: { x: -104, z: -13, lookAt: landmarks.canalCrossing, pitch: 0.04 },
   podgrodzie: { x: -124, z: -76, lookAt: landmarks.summit, pitch: 0.02 },
-  bridge: { x: -56, z: 76, lookAt: landmarks.summit, pitch: -0.1 },
-  hillfort: { x: 23, z: 230, lookAt: { x: 108, z: 32 }, pitch: 0.16 },
+  bridge: { x: -52, z: 80, lookAt: landmarks.lowerSouthGate, pitch: -0.08 },
+  hillfort: { x: 36, z: 238, lookAt: { x: 2, z: 198 }, pitch: -0.02 },
 } as const
 
 type Preset = keyof typeof presets
@@ -57,6 +58,7 @@ declare global {
       lakesCount: number
       treeCount: number
       settlementStructures: number
+      hillfortStructures: number
       player: { x: number, y: number, z: number, yaw: number, zoneId: string, zoneName: string }
       historyOpen: boolean
     }
@@ -148,6 +150,7 @@ async function start() {
     const terrainView = await createTerrain(scene, sampler, atmosphere.shadows)
     const forest = createForest(scene, sampler, atmosphere.shadows)
     const settlement = createSettlement(scene, sampler, atmosphere.shadows, collision)
+    const hillfort = createHillfort(scene, sampler, atmosphere.shadows, collision)
     const followCamera = preset === "modern" || preset === "morph"
     const morph = createMorphController({
       scene,
@@ -203,6 +206,7 @@ async function start() {
         lakesCount: terrainView.lakesCount,
         treeCount: forest.treeCount,
         settlementStructures: settlement.structureCount,
+        hillfortStructures: hillfort.structureCount,
         player: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, zoneId: zone.id, zoneName: zone.name },
         historyOpen: hud.isHistoryOpen(),
       }
@@ -219,9 +223,11 @@ async function start() {
     })
     morph.onMorphProgress((t) => {
       settlement.setMorphProgress(t)
+      hillfort.setMorphProgress(t)
       syncView()
     })
     settlement.setMorphProgress(morph.progress)
+    hillfort.setMorphProgress(morph.progress)
     syncView()
     window.__SZURPILY_MORPH__ = morph
     if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
