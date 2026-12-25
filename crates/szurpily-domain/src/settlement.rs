@@ -133,8 +133,8 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             width_m: 2.3,
             points: vec![
                 MapPoint::new(-114.0, -40.0),
-                MapPoint::new(-130.0, -34.0),
-                MapPoint::new(-144.0, -29.0),
+                MapPoint::new(-129.0, -34.0),
+                MapPoint::new(-142.8, -29.0),
             ],
         },
         PathStrip {
@@ -386,9 +386,9 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             yaw: -0.48,
             second_house: Some(("pod-house-03b", MapPoint::new(-100.5, -60.0), 0.94)),
             outbuilding: Some(("pod-barn-03", BuildingKind::Barn, MapPoint::new(-106.0, -51.5), -0.44)),
-            yard_half_w: 12.5,
-            yard_half_d: 10.5,
-            yard_center: MapPoint::new(-106.5, -58.5),
+            yard_half_w: 10.5,
+            yard_half_d: 9.5,
+            yard_center: MapPoint::new(-105.5, -58.5),
             gate_side: 3,
             has_garden: true,
         },
@@ -412,9 +412,9 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             yaw: -1.24,
             second_house: Some(("pod-house-05b", MapPoint::new(-109.5, -82.0), -0.42)),
             outbuilding: Some(("pod-barn-05", BuildingKind::Barn, MapPoint::new(-115.0, -74.5), -0.46)),
-            yard_half_w: 12.0,
+            yard_half_w: 9.0,
             yard_half_d: 9.5,
-            yard_center: MapPoint::new(-115.5, -81.0),
+            yard_center: MapPoint::new(-114.5, -82.0),
             gate_side: 3,
             has_garden: true,
         },
@@ -491,9 +491,9 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             yaw: 0.42,
             second_house: Some(("pod-house-11b", MapPoint::new(-155.0, -68.0), 0.56)),
             outbuilding: Some(("pod-gran-11", BuildingKind::Granary, MapPoint::new(-149.0, -79.5), 0.38)),
-            yard_half_w: 12.5,
-            yard_half_d: 9.5,
-            yard_center: MapPoint::new(-148.5, -73.0),
+            yard_half_w: 9.0,
+            yard_half_d: 7.4,
+            yard_center: MapPoint::new(-146.0, -72.0),
             gate_side: 1,
             has_garden: true,
         },
@@ -530,9 +530,9 @@ pub fn plan_settlement(sampler: &TerrainSampler) -> SettlementPlan {
             yaw: 0.38,
             second_house: None,
             outbuilding: Some(("pod-gran-14", BuildingKind::Granary, MapPoint::new(-167.0, -122.0), 0.32)),
-            yard_half_w: 11.0,
-            yard_half_d: 9.0,
-            yard_center: MapPoint::new(-161.5, -118.0),
+            yard_half_w: 9.5,
+            yard_half_d: 8.6,
+            yard_center: MapPoint::new(-164.5, -118.0),
             gate_side: 1,
             has_garden: true,
         },
@@ -1750,6 +1750,78 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn keeps_walkable_boardwalk_and_road_corridors_clear_of_yard_fences() {
+        let sampler = load_sampler();
+        let plan = plan_settlement(&sampler);
+        let main_paths: Vec<&PathStrip> = plan
+            .paths
+            .iter()
+            .filter(|p| matches!(p.kind, PathKind::Boardwalk | PathKind::DirtTrack))
+            .collect();
+
+        let mut worst_per_yard: std::collections::BTreeMap<(&'static str, &'static str), (f32, usize, MapPoint)> =
+            std::collections::BTreeMap::new();
+        for yard in &plan.yards {
+            let n = yard.corners.len();
+            let gate_half_m = if yard.is_palisade { 1.85 } else { 1.55 };
+            for side in 0..n {
+                let a = yard.corners[side];
+                let b = yard.corners[(side + 1) % n];
+                let len = a.distance_to(b);
+                let spans: Vec<(MapPoint, MapPoint)> = if side == yard.gate_side && len > gate_half_m * 2.0 + 0.5 {
+                    let g = gate_half_m / len;
+                    let t1 = (0.5 - g).max(0.05);
+                    let t2 = (0.5 + g).min(0.95);
+                    let p1 = MapPoint::new(a.east_m + (b.east_m - a.east_m) * t1, a.north_m + (b.north_m - a.north_m) * t1);
+                    let p2 = MapPoint::new(a.east_m + (b.east_m - a.east_m) * t2, a.north_m + (b.north_m - a.north_m) * t2);
+                    vec![(a, p1), (p2, b)]
+                } else {
+                    vec![(a, b)]
+                };
+                for (sa, sb) in spans {
+                    let steps = (sa.distance_to(sb) / 0.5).ceil().max(2.0) as usize;
+                    for s in 0..=steps {
+                        let t = s as f32 / steps as f32;
+                        let pt = MapPoint::new(
+                            sa.east_m + (sb.east_m - sa.east_m) * t,
+                            sa.north_m + (sb.north_m - sa.north_m) * t,
+                        );
+                        for path in &main_paths {
+                            let min_clear = path.width_m * 0.5 + 0.35;
+                            for pseg in path.points.windows(2) {
+                                let d = point_to_segment_distance(pt, pseg[0], pseg[1]);
+                                if d < min_clear {
+                                    worst_per_yard
+                                        .entry((yard.id, path.id))
+                                        .and_modify(|e| {
+                                            if d < e.0 {
+                                                *e = (d, side, pt);
+                                            }
+                                        })
+                                        .or_insert((d, side, pt));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            worst_per_yard.is_empty(),
+            "Found {} yard fences encroaching on walkable roads:\n{}",
+            worst_per_yard.len(),
+            worst_per_yard
+                .into_iter()
+                .map(|((yid, pid), (d, side, pt))| format!(
+                    "  yard {yid} side {side} pt ({:.1},{:.1}) encroaches on '{pid}' (min_dist={d:.2}m)",
+                    pt.east_m, pt.north_m
+                ))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
     }
 
     #[test]

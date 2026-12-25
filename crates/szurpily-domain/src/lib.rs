@@ -3,6 +3,7 @@
 pub mod animals;
 pub mod architecture;
 pub mod canal;
+pub mod collision;
 pub mod coordinates;
 pub mod forest;
 pub mod hillfort;

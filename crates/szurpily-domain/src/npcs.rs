@@ -1723,6 +1723,7 @@ mod tests {
         let hillfort = crate::hillfort::plan_hillfort();
         let props = crate::props::plan_micro_props(&sampler, &settlement);
         let waterfront = crate::waterfront::plan_waterfront(&sampler);
+        let colliders = crate::collision::WorldColliders::build(&settlement, &hillfort, &props);
 
         let point_inside_obb = |pt: MapPoint, center: MapPoint, yaw_rad: f32, w: f32, d: f32| {
             let de = pt.east_m - center.east_m;
@@ -1791,6 +1792,13 @@ mod tests {
                         pt.east_m, pt.north_m, p.point.east_m, p.point.north_m
                     ));
                 }
+            }
+            // Same physical solid-obstacle rules as the player (fences, walls, palisades, stalls, buildings)
+            if colliders.is_blocked(pt, 0.28) {
+                collisions.push(format!(
+                    "NPC {npc_id} at ({:.1}, {:.1}) violates WorldColliders solid obstacle",
+                    pt.east_m, pt.north_m
+                ));
             }
             // No NPC walking or riding across standing grain crop fields (including boundary rails)
             for field in &settlement.crop_fields {

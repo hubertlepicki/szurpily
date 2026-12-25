@@ -31,7 +31,13 @@ use bevy::{
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
 };
-use szurpily_domain::presets::{canonical_presets, find_preset};
+use szurpily_domain::{
+    collision::WorldColliders,
+    hillfort::plan_hillfort,
+    presets::find_preset,
+    props::{default_market_spawn_preset, plan_micro_props},
+    settlement::plan_settlement,
+};
 
 use crate::{
     animals::{
@@ -39,7 +45,7 @@ use crate::{
     },
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
-    camera::{explorer_camera_control, spawn_camera_components},
+    camera::{WorldCollidersResource, explorer_camera_control, spawn_camera_components},
     cli::{
         AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset,
         waterfront_pier_preset,
@@ -86,14 +92,22 @@ fn run_app(config: AppConfig) -> Result<(), String> {
 
     match &config.mode {
         RunMode::Interactive { initial_preset } => {
-            let preset = match initial_preset {
-                Some(id) if id == "skeleton" => skeleton_preset(),
-                Some(id) if id == "waterfront-pier" => waterfront_pier_preset(),
+            let (preset, start_free_fly) = match initial_preset {
+                Some(id) if id == "skeleton" => (skeleton_preset(), true),
+                Some(id) if id == "waterfront-pier" => (waterfront_pier_preset(), true),
                 Some(id) => {
-                    *find_preset(id).ok_or_else(|| format!("unknown camera preset: {id}"))?
+                    let p = *find_preset(id)
+                        .ok_or_else(|| format!("unknown camera preset: {id}"))?;
+                    let ground_y =
+                        szurpily_domain::props::walkable_surface_y(&terrain_res.0, p.eye_map);
+                    (p, p.eye_height_above_datum_m > ground_y + 5.5)
                 }
-                None => canonical_presets()[0],
+                None => (default_market_spawn_preset(&terrain_res.0), false),
             };
+            let settlement_plan = plan_settlement(&terrain_res.0);
+            let hillfort_plan = plan_hillfort();
+            let micro_plan = plan_micro_props(&terrain_res.0, &settlement_plan);
+            let colliders = WorldColliders::build(&settlement_plan, &hillfort_plan, &micro_plan);
 
             let mut app = App::new();
             app.add_plugins(
@@ -115,7 +129,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 MaterialPlugin::<SzurpilyGrassMaterial>::default(),
             ))
             .insert_resource(terrain_res)
-            .insert_resource(InitialInteractivePreset(preset))
+            .insert_resource(WorldCollidersResource(colliders))
+            .insert_resource(InitialInteractivePreset(preset, start_free_fly))
             .add_systems(
                 Startup,
                 (
@@ -222,11 +237,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
 }
 
 #[derive(Resource)]
-struct InitialInteractivePreset(szurpily_domain::presets::CameraPreset);
+struct InitialInteractivePreset(szurpily_domain::presets::CameraPreset, bool);
 
 fn setup_interactive_camera(mut commands: Commands, preset: Res<InitialInteractivePreset>) {
-    commands.spawn((
-        Name::new("Interactive Explorer Camera"),
-        spawn_camera_components(&preset.0),
-    ));
+    let mut bundle = spawn_camera_components(&preset.0);
+    bundle.11.free_fly = preset.1;
+    commands.spawn((Name::new("Interactive Explorer Camera"), bundle));
 }
