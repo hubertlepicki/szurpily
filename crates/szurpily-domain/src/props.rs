@@ -401,6 +401,15 @@ pub fn plan_micro_props(sampler: &TerrainSampler, settlement: &SettlementPlan) -
         });
     }
 
+    // Subtle bee-smoker wisp at the main Yotvingian log-hive apiary
+    let apiary_pt = MapPoint::new(-147.2, -1.8);
+    smoke_emitters.push(SmokeEmitter {
+        point: apiary_pt,
+        world_y: sampler.world_y(apiary_pt) + 1.15,
+        intensity: 0.45,
+        is_forge_or_beacon: false,
+    });
+
     MicroPropPlan {
         props,
         smoke_emitters,

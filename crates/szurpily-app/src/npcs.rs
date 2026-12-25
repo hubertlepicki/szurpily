@@ -63,6 +63,7 @@ struct SharedNpcMeshes {
     net_bundle: Handle<Mesh>,
     paddle: Handle<Mesh>,
     basket: Handle<Mesh>,
+    bee_smoker: Handle<Mesh>,
     horse_body: Handle<Mesh>,
     horse_leg: Handle<Mesh>,
     horse_saddle: Handle<Mesh>,
@@ -525,6 +526,17 @@ pub fn spawn_medieval_npcs(
                     .id();
                 commands.entity(left_arm).add_child(basket);
             }
+            CarriedItem::BeeSmoker => {
+                let smoker = commands
+                    .spawn((
+                        Mesh3d(shared.bee_smoker.clone()),
+                        MeshMaterial3d(mats.pottery.clone()),
+                        Transform::from_xyz(0.0, -0.46, 0.18),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                commands.entity(right_arm).add_child(smoker);
+            }
             CarriedItem::None => {}
         }
 
@@ -675,6 +687,10 @@ pub fn animate_npcs_system(
                     WorkKind::HaulingNets => {
                         let pull = (phase * 2.6).sin() * 0.45;
                         (-0.65 + pull, -0.65 - pull)
+                    }
+                    WorkKind::TendingBeehives => {
+                        let puff = (phase * 1.9).sin() * 0.24;
+                        (-0.32 + puff * 0.4, -0.68 + puff)
                     }
                     WorkKind::TendingKiln | WorkKind::TradingAtStall => {
                         let gesture = (phase * 2.1).sin() * 0.28;
@@ -855,6 +871,23 @@ fn build_shared_npc_meshes(meshes: &mut Assets<Mesh>) -> SharedNpcMeshes {
     let b_profile = [(0.16_f32, -0.12_f32), (0.22, 0.02), (0.24, 0.20), (0.03, 0.20)];
     basket.add_lathe(Vec3::ZERO, &b_profile, 8, 0.6);
 
+    let mut bee_smoker = MetricMeshBuilder::new();
+    let sm_profile = [
+        (0.08_f32, -0.10_f32),
+        (0.11, 0.0),
+        (0.09, 0.12),
+        (0.03, 0.22),
+    ];
+    bee_smoker.add_lathe(Vec3::ZERO, &sm_profile, 8, 0.5);
+    bee_smoker.add_log(
+        Vec3::new(0.0, 0.04, 0.08),
+        Vec3::new(0.0, 0.14, 0.24),
+        0.028,
+        0.018,
+        5,
+        0.4,
+    );
+
     // Stocky 13th-century Baltic konik / Yotvingian warhorse
     let mut horse_body = MetricMeshBuilder::new();
     horse_body.add_log(
@@ -917,6 +950,7 @@ fn build_shared_npc_meshes(meshes: &mut Assets<Mesh>) -> SharedNpcMeshes {
         net_bundle: meshes.add(net_bundle.build()),
         paddle: meshes.add(paddle.build()),
         basket: meshes.add(basket.build()),
+        bee_smoker: meshes.add(bee_smoker.build()),
         horse_body: meshes.add(horse_body.build()),
         horse_leg: meshes.add(horse_leg.build()),
         horse_saddle: meshes.add(horse_saddle.build()),
