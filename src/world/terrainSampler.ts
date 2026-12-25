@@ -1,3 +1,4 @@
+import { getCanalDepthOffsetAt as canalDepthOffset, getMorphedElevationAt as morphedElevation } from "./canalProfile"
 import { classifyZone, lakes } from "./szurpilyLayout"
 
 export interface TerrainMetadata {
@@ -69,6 +70,14 @@ export class TerrainSampler {
 
   getElevationAt(x: number, z: number) {
     return this.getRealElevationMetersAt(x, z) - this.meta.base_water_elev_m
+  }
+
+  getCanalDepthOffsetAt(x: number, z: number, morphProgress: number) {
+    return canalDepthOffset(x, z, morphProgress, this.getElevationAt(x, z))
+  }
+
+  getMorphedElevationAt(x: number, z: number, morphProgress: number) {
+    return morphedElevation(this.getElevationAt(x, z), x, z, morphProgress)
   }
 
   /** Slope angle in radians, from zero (level) towards π/2 (vertical). */
