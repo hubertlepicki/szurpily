@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#191e1c">
+    <link rel="icon" href="data:,">
+    <title>Szurpiły · 1270 AD</title>
+  </head>
+  <body>
+    <main>
+      <canvas id="renderCanvas" aria-label="Interactive 3D terrain of the Szurpiły settlement complex" tabindex="0"></canvas>
+      <header>
+        <div>
+          <h1>Szurpiły <span>1270 AD</span></h1>
+          <p>Suwałki Landscape Park, Poland</p>
+        </div>
+        <label>View <select id="preset" aria-label="Scene preset"></select></label>
+      </header>
+      <div id="mapLabels" aria-hidden="true"></div>
+      <div id="status" role="status">Loading terrain…</div>
+      <footer>
+        <span>Drag to orbit · Scroll or pinch to zoom</span>
+        <span>LiDAR &amp; orthophoto · GUGiK</span>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
