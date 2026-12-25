@@ -13,6 +13,8 @@ An archaeologically grounded, explorable 3D reconstruction of the Yotvingian (*J
   - **Targowisko Market & Craft Quarter (Site 4 North):** 12 varied Baltic linen/reed market stalls, blacksmith's forge, potter's updraft kiln, artisan dwellings, drainage ditches (*rynsztoki*), timber boat jetty on Lake Kluczysko with carved oak dugout canoes (*dłubanki*), and curved eastern shore palisade.
   - **Podgrodzie & Noble *Zagroda* (Site 4 South/West):** 22 organically rotated fenced homestead yards + 6 satellite farmsteads around the lakes with `7 m × 6 m` notched-log dwellings on sloped earthen-turf pads and low glacial fieldstone/corner boulder *podwalina* footings, post-built barns, elevated granaries, haystacks, firewood stacks, vegetable plots, and curved timber boardwalks; plus the palisaded Noble *Zagroda* (`11 m × 7 m` chief's hall).
   - **Site 3b & Site 12:** 13 log dwellings and 8 outbuildings clustered around the natural glacial retention pond on Góra Zamkowa's east slope with a water-drawing deck and track to the Lower SE Gate; Site 12 eastern stone-earth rampart & gatehouse spanning between Lake Szurpiły and Lake Jegłówek.
+  - **Waterfront & Lakeside Fisheries:** Expanded Lake Kluczysko T-head boat landing, Lake Szurpiły East Fishing Pier below Podgrodzie, Lake Szurpiły North Fishing Pier below Site 3b, wooden A-frame net-drying racks (*kozły*) with woven hemp nets and stone sinkers, stone-ringed fish-smoking hearths, and moored/beached oak dugout canoes (*dłubanki*).
+  - **Living World (1270 AD NPCs, Cavalry, Fishermen & Livestock):** 38 historically dressed NPCs running continuous daily routines across Targowisko (blacksmith Gintaras, potter Jurgis, Yotvingian/Mazovian/Ruthenian merchants, shoppers), Podgrodzie & Noble *Zagroda* (Elder Vykintas, Dobrawa, villagers), Góra Zamkowa & Site 12 (bridge sentry Kęstutis, majdan retinue warrior Skirgaila, guards), **4 mounted Yotvingian warriors** patrolling on horseback, and **7 fishermen** (pier anglers, shore net-menders, and boatmen paddling dugouts on both lakes). Every NPC carries a dialogue-ready `DialogueReadyNpc` component (`id`, `display_name`, `role`, `faction`, `district`, `topic_id`, `interaction_radius_m`) prepared for future conversation UI. Pastures, yards, and lakes are populated by 42 animated 1270 livestock & wildlife actors (grazing Baltic konik horses, horned cattle, sheep flocks, woodland swine, pecking chickens, and gliding lakeside waterbirds).
   - **Wider Landscape:** 14 terrain-draped furrowed arable grain fields (barley, rye, oats) with harvested stooks, Mosiężysko cremation stone settings (Site 8a), Pustelnia peninsula & timber causeway pilings, Lake Jegłówek & eastern ridge watchtowers, and 5-species Baltic mixed forest (Scots pine, Norway spruce, oak, silver birch, black alder).
 
 ## Setup & Asset Fetching
@@ -33,23 +35,24 @@ python3 scripts/fetch_assets.py
 # Interactive Vulkan launch (optimized release build recommended)
 cargo run --release -p szurpily-app
 
-# Launch directly at a specific canonical viewpoint (e.g. targowisko-market, canal-bridge)
+# Launch directly at a specific canonical viewpoint (e.g. targowisko-market, canal-bridge, waterfront-pier)
 cargo run --release -p szurpily-app -- --preset targowisko-market
 ```
 
 | Input | Action |
 |---|---|
-| `W` `A` `S` `D` / Arrow keys | Move (walk along terrain/bridge or free-fly) |
+| `W` `A` `S` `D` / Arrow keys | Move (walk along terrain/bridge/piers or free-fly) |
 | `Shift` | Sprint |
 | Left/Right mouse drag | Look around |
-| `F` | Toggle **Ground Walk** (clamped to terrain & canal bridge deck) / **Free-Fly** |
+| `F` | Toggle **Ground Walk** (clamped to terrain, canal bridge & fishing pier decks) / **Free-Fly** |
 | `Space` / `E` and `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
 | `1`–`9`, `0` | Jump to the 10 canonical historical viewpoints |
-| `H` | Toggle minimal district/controls HUD overlay |
+| `H` | Toggle minimal district/FPS/controls HUD overlay |
 
-## Drop-In `.glb` Hero Prop Overrides
+## Drop-In `.glb` Prop & Character Overrides
 
-Place any metric Y-up `.glb` model at `assets/models/props/<name>.glb` (`dugout_canoe.glb`, `wooden_cart.glb`, `barrel.glb`, `wicker_basket.glb`, `ceramic_pot.glb`, `grain_sack.glb`, `charcoal_heap.glb`) to automatically override the built-in prop at startup without code changes. See [assets/models/props/README.md](assets/models/props/README.md).
+- **Props:** Place any metric Y-up `.glb` model at `assets/models/props/<name>.glb` (`dugout_canoe.glb`, `wooden_cart.glb`, `barrel.glb`, `wicker_basket.glb`, `ceramic_pot.glb`, `grain_sack.glb`, `charcoal_heap.glb`). See [assets/models/props/README.md](assets/models/props/README.md).
+- **NPC Characters:** Place any metric Y-up `.glb` character model (`+Z` forward, feet at `Y = 0`) at `assets/models/npcs/<role>.glb` (`blacksmith.glb`, `potter.glb`, `merchant.glb`, `noble_elder.glb`, `guard.glb`, `retinue_warrior.glb`, `mounted_warrior.glb`, `villager.glb`, `fisherman_pier.glb`, `fisherman_net.glb`, `fisherman_boat.glb`) to override the built-in articulated character rig with zero code changes. See [assets/models/npcs/README.md](assets/models/npcs/README.md).
 
 ## Verification & Headless Visual QA
 

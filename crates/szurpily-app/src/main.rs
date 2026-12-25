@@ -1,5 +1,6 @@
 #![deny(warnings)]
 
+mod animals;
 mod architecture;
 mod assets;
 mod camera;
@@ -33,10 +34,14 @@ use bevy::{
 use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
+    animals::{animate_animals_system, spawn_medieval_animals},
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
     camera::{explorer_camera_control, spawn_camera_components},
-    cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
+    cli::{
+        AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset,
+        waterfront_pier_preset,
+    },
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
@@ -81,6 +86,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
         RunMode::Interactive { initial_preset } => {
             let preset = match initial_preset {
                 Some(id) if id == "skeleton" => skeleton_preset(),
+                Some(id) if id == "waterfront-pier" => waterfront_pier_preset(),
                 Some(id) => {
                     *find_preset(id).ok_or_else(|| format!("unknown camera preset: {id}"))?
                 }
@@ -121,6 +127,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_micro_props_and_smoke,
                         spawn_waterfront_fisheries,
                         spawn_medieval_npcs,
+                        spawn_medieval_animals,
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -137,6 +144,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_grass_wind_system,
                     animate_smoke_and_fire_system,
                     animate_npcs_system,
+                    animate_animals_system,
                 ),
             );
 
@@ -182,6 +190,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_micro_props_and_smoke,
                         spawn_waterfront_fisheries,
                         spawn_medieval_npcs,
+                        spawn_medieval_animals,
                     )
                         .chain(),
                     setup_headless_camera,
@@ -196,6 +205,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_grass_wind_system,
                     animate_smoke_and_fire_system,
                     animate_npcs_system,
+                    animate_animals_system,
                 ),
             );
 
