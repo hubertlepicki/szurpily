@@ -2,6 +2,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 use bevy::{
@@ -16,8 +17,9 @@ use szurpily_domain::presets::CameraPreset;
 
 use crate::camera::{ExplorerCamera, preset_transform, spawn_camera_components};
 
-const INITIAL_WARMUP_FRAMES: u32 = 85;
-const NEXT_PRESET_WARMUP_FRAMES: u32 = 10;
+const INITIAL_WARMUP_FRAMES: u32 = 45;
+const INITIAL_MIN_WARMUP_SECS: f32 = 3.8;
+const NEXT_PRESET_WARMUP_FRAMES: u32 = 8;
 const RETRY_WAIT_FRAMES: u32 = 16;
 const MAX_BLANK_RETRIES: u32 = 8;
 const MAX_TOTAL_FRAMES: u32 = 1200;
@@ -55,6 +57,7 @@ pub struct HeadlessCaptureState {
     pub warmup_remaining: u32,
     pub blank_retries: u32,
     pub total_frames: u32,
+    pub started_at: Instant,
     pending: PendingSave,
     pub records: Vec<CaptureRecord>,
     pub telemetry_dir: PathBuf,
@@ -75,6 +78,7 @@ impl HeadlessCaptureState {
             warmup_remaining: INITIAL_WARMUP_FRAMES,
             blank_retries: 0,
             total_frames: 0,
+            started_at: Instant::now(),
             pending: PendingSave::Idle,
             records: Vec::new(),
             telemetry_dir,
@@ -207,6 +211,10 @@ pub fn drive_headless_capture(
 
     if state.warmup_remaining > 0 {
         state.warmup_remaining -= 1;
+        return;
+    }
+    if state.current_index == 0 && state.started_at.elapsed().as_secs_f32() < INITIAL_MIN_WARMUP_SECS
+    {
         return;
     }
 
