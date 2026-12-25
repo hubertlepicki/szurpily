@@ -64,9 +64,9 @@ const EASTERN_PALISADE_CURVE: &[MapPoint] = &[
     MapPoint::new(-55.0, -76.0),
     MapPoint::new(-48.0, -40.0),
     MapPoint::new(-48.0, -14.0),
-    MapPoint::new(-53.0, 18.0),
-    MapPoint::new(-57.0, 48.0),
-    MapPoint::new(-56.0, 74.0),
+    MapPoint::new(-51.0, 18.0),
+    MapPoint::new(-49.0, 44.0),
+    MapPoint::new(-46.5, 68.0),
 ];
 
 pub fn plan_hillfort() -> HillfortPlan {
@@ -408,5 +408,60 @@ mod tests {
             assert!(mid.distance_to(marks.lower_se_gate) > 3.0);
         }
         assert!(plan.majdan_halls.len() == 3);
+    }
+
+    #[test]
+    fn eastern_shore_palisade_keeps_bridge_approach_and_boardwalk_unobstructed() {
+        let sampler = load_sampler();
+        let plan = plan_hillfort();
+        let settlement = crate::settlement::plan_settlement(&sampler);
+        let main_spine = settlement
+            .paths
+            .iter()
+            .find(|p| p.id == "boardwalk-main-spine")
+            .expect("expected boardwalk-main-spine");
+
+        let dist_to_segment = |pt: MapPoint, a: MapPoint, b: MapPoint| {
+            let de = b.east_m - a.east_m;
+            let dn = b.north_m - a.north_m;
+            let len_sq = (de * de + dn * dn).max(1e-6);
+            let t = (((pt.east_m - a.east_m) * de + (pt.north_m - a.north_m) * dn) / len_sq)
+                .clamp(0.0, 1.0);
+            let proj = MapPoint::new(a.east_m + de * t, a.north_m + dn * t);
+            pt.distance_to(proj)
+        };
+
+        for pal in plan.eastern_shore_palisade.windows(2) {
+            for step in 0..=8 {
+                let f = step as f32 / 8.0;
+                let pt = MapPoint::new(
+                    pal[0].east_m + (pal[1].east_m - pal[0].east_m) * f,
+                    pal[0].north_m + (pal[1].north_m - pal[0].north_m) * f,
+                );
+                assert!(
+                    !sampler.is_water(pt),
+                    "eastern_shore_palisade point ({:.1}, {:.1}) enters water",
+                    pt.east_m,
+                    pt.north_m
+                );
+                assert!(
+                    pt.distance_to(plan.bridge_south) >= 4.0,
+                    "eastern_shore_palisade point ({:.1}, {:.1}) blocks south bridgehead at ({:.1}, {:.1})",
+                    pt.east_m,
+                    pt.north_m,
+                    plan.bridge_south.east_m,
+                    plan.bridge_south.north_m
+                );
+                for bw in main_spine.points.windows(2) {
+                    let d = dist_to_segment(pt, bw[0], bw[1]);
+                    assert!(
+                        d >= 4.0,
+                        "eastern_shore_palisade point ({:.1}, {:.1}) obstructs boardwalk-main-spine (dist={d:.2}m)",
+                        pt.east_m,
+                        pt.north_m
+                    );
+                }
+            }
+        }
     }
 }
