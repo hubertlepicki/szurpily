@@ -168,7 +168,7 @@ export function createNpcSystem(
         if (talking) target = Math.atan2(lookX - figure.x, lookZ - figure.z)
         else if (routine === "guard") target = figure.def.facingYaw + Math.sin(time * 0.42 + figure.phase) * 0.36
         else if (routine === "patrol" || routine === "stroll" || routine === "carry") target = figure.heading
-        figure.yaw = dampAngle(figure.yaw, target, dt)
+        figure.yaw = talking ? target : dampAngle(figure.yaw, target, dt)
         poseFigure(figure, routine, talking, time)
         place(figure)
       }

@@ -216,6 +216,95 @@ footer span:last-child { text-align: right; }
   font: 600 12px/1.2 system-ui, sans-serif;
   cursor: pointer;
 }
+#talkPrompt {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border: 1px solid #d7bd89;
+  border-radius: 999px;
+  background: #171c1aee;
+  color: #f3ead4;
+  font: 600 13px/1.3 Georgia, serif;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#ambientBark {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: #171c1a99;
+  color: #e7e0d0;
+  font: italic 14px/1.4 Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+}
+#dialoguePanel {
+  position: absolute;
+  left: 50%;
+  bottom: 62px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 28px));
+  max-height: 38vh;
+  padding: 10px 12px 8px;
+  background: #1c1914f2;
+  border: 1px solid #d7bd89;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px #0008;
+  pointer-events: auto;
+  overflow: auto;
+}
+#dialogueBadge {
+  margin: 0;
+  color: #d7bd89;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#dialogueName {
+  margin: 2px 0 0;
+  font: normal 22px/1.1 Georgia, serif;
+  letter-spacing: -.03em;
+}
+#dialogueLine {
+  margin: 6px 0 0;
+  color: #f3ead4;
+  font: 15px/1.35 Georgia, serif;
+}
+#dialogueChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.dialogue-choice, #dialogueClose {
+  text-align: left;
+  color: #f3ead4;
+  background: #2a261f;
+  border: 1px solid #596052;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font: 14px/1.3 Georgia, serif;
+  cursor: pointer;
+}
+.dialogue-choice:hover, .dialogue-choice:focus-visible, #dialogueClose:hover, #dialogueClose:focus-visible {
+  border-color: #d7bd89;
+  outline: none;
+}
+#dialogueClose {
+  margin-top: 8px;
+  color: #d7bd89;
+  background: transparent;
+}
 @media (max-width: 600px) {
   header { gap: 4px; }
   label { font-size: 11px; }
@@ -232,4 +321,7 @@ footer span:last-child { text-align: right; }
   #exploreBar { flex-wrap: wrap; justify-content: center; }
   #exploreBar p { white-space: normal; text-align: center; }
   #historyDrawer { bottom: 108px; }
+  #talkPrompt { bottom: 118px; white-space: normal; text-align: center; }
+  #ambientBark { bottom: 168px; }
+  #dialoguePanel { bottom: 124px; }
 }
