@@ -12,6 +12,7 @@ import { createMorphController, type SzurpilyMorph } from "./world/morphControll
 import { formatEraYear, initialMorphSnapshot, type ControllerMode } from "./world/morphState"
 import { landmarks, type Point } from "./world/szurpilyLayout"
 import { createHillfort } from "./world/hillfortBuilder"
+import { createNpcSystem } from "./world/npcSystem"
 import { createSettlement } from "./world/settlementBuilder"
 import { createTerrain } from "./world/terrainBuilder"
 import { TerrainSampler, type TerrainMetadata } from "./world/terrainSampler"
@@ -59,6 +60,7 @@ declare global {
       treeCount: number
       settlementStructures: number
       hillfortStructures: number
+      npcCount: number
       player: { x: number, y: number, z: number, yaw: number, zoneId: string, zoneName: string }
       historyOpen: boolean
     }
@@ -151,6 +153,7 @@ async function start() {
     const forest = createForest(scene, sampler, atmosphere.shadows)
     const settlement = createSettlement(scene, sampler, atmosphere.shadows, collision)
     const hillfort = createHillfort(scene, sampler, atmosphere.shadows, collision)
+    const npcs = createNpcSystem(scene, sampler, atmosphere.shadows, collision)
     const followCamera = preset === "modern" || preset === "morph"
     const morph = createMorphController({
       scene,
@@ -207,6 +210,7 @@ async function start() {
         treeCount: forest.treeCount,
         settlementStructures: settlement.structureCount,
         hillfortStructures: hillfort.structureCount,
+        npcCount: npcs.npcCount,
         player: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, zoneId: zone.id, zoneName: zone.name },
         historyOpen: hud.isHistoryOpen(),
       }
@@ -224,17 +228,21 @@ async function start() {
     morph.onMorphProgress((t) => {
       settlement.setMorphProgress(t)
       hillfort.setMorphProgress(t)
+      npcs.setMorphProgress(t)
       syncView()
     })
     settlement.setMorphProgress(morph.progress)
     hillfort.setMorphProgress(morph.progress)
+    npcs.setMorphProgress(morph.progress)
     syncView()
     window.__SZURPILY_MORPH__ = morph
     if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
     if (preset === "modern") addMapLabels(scene, camera, sampler, () => morph.progress, () => morph.mode === "exploring")
     scene.onBeforeRenderObservable.add(() => {
       const dt = engine.getDeltaTime() / 1000
-      exploration.update(Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0)
+      const step = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0
+      exploration.update(step)
+      npcs.update(step)
       hud.update(exploration.getPose())
       publish()
     })
