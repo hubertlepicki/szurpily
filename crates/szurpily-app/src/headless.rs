@@ -16,8 +16,8 @@ use szurpily_domain::presets::CameraPreset;
 
 use crate::camera::{ExplorerCamera, preset_transform, spawn_camera_components};
 
-const INITIAL_WARMUP_FRAMES: u32 = 24;
-const NEXT_PRESET_WARMUP_FRAMES: u32 = 6;
+const INITIAL_WARMUP_FRAMES: u32 = 85;
+const NEXT_PRESET_WARMUP_FRAMES: u32 = 10;
 const RETRY_WAIT_FRAMES: u32 = 16;
 const MAX_BLANK_RETRIES: u32 = 8;
 const MAX_TOTAL_FRAMES: u32 = 1200;

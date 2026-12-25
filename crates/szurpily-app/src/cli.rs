@@ -139,6 +139,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
         } => {
             if preset_id == "skeleton" {
                 Ok(vec![(skeleton_preset(), output_path.clone())])
+            } else if preset_id == "arch-showcase" {
+                Ok(vec![(arch_showcase_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -161,6 +163,19 @@ pub fn skeleton_preset() -> CameraPreset {
         eye_height_above_datum_m: 6.5,
         target_map: szurpily_domain::coordinates::MapPoint::new(0.0, 0.0),
         target_height_above_datum_m: 2.0,
+        fov_degrees: 52.0,
+    }
+}
+
+pub fn arch_showcase_preset() -> CameraPreset {
+    CameraPreset {
+        id: "arch-showcase",
+        filename: "arch-showcase.png",
+        label: "Architectural Kit Close-up Showcase",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(-102.0, -26.0),
+        eye_height_above_datum_m: 24.5,
+        target_map: szurpily_domain::coordinates::MapPoint::new(-106.0, -1.0),
+        target_height_above_datum_m: 21.8,
         fov_degrees: 52.0,
     }
 }
