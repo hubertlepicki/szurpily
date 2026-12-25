@@ -34,7 +34,9 @@ use bevy::{
 use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
-    animals::{animate_animals_system, spawn_medieval_animals},
+    animals::{
+        animate_animals_system, drive_gltf_animal_animations_system, spawn_medieval_animals,
+    },
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
     camera::{explorer_camera_control, spawn_camera_components},
@@ -145,6 +147,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_smoke_and_fire_system,
                     animate_npcs_system,
                     animate_animals_system,
+                    drive_gltf_animal_animations_system,
                 ),
             );
 
@@ -206,6 +209,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_smoke_and_fire_system,
                     animate_npcs_system,
                     animate_animals_system,
+                    drive_gltf_animal_animations_system,
                 ),
             );
 
