@@ -4,6 +4,9 @@ import { Engine } from "@babylonjs/core/Engines/engine"
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector"
 import { Scene } from "@babylonjs/core/scene"
 import { createAtmosphere } from "./world/atmosphereBuilder"
+import { createForest } from "./world/forestBuilder"
+import { createMorphController, type SzurpilyMorph } from "./world/morphController"
+import { formatEraYear, initialMorphSnapshot, type ControllerMode } from "./world/morphState"
 import { landmarks, type Point } from "./world/szurpilyLayout"
 import { createTerrain } from "./world/terrainBuilder"
 import { TerrainSampler, type TerrainMetadata } from "./world/terrainSampler"
@@ -20,7 +23,7 @@ const presets = {
 
 const eraBlend = {
   modern: 0,
-  morph: 0.5,
+  morph: 0.45,
   market: 1,
   dialogue: 1,
   podgrodzie: 1,
@@ -32,11 +35,15 @@ type Preset = keyof typeof presets
 declare global {
   interface Window {
     __SZURPILY_READY__?: boolean
+    __SZURPILY_MORPH__?: SzurpilyMorph
     __SZURPILY_DEBUG__?: {
       scene: Preset
       sampler: TerrainSampler["stats"]
       morphProgress: number
+      year: number
+      mode: ControllerMode
       lakesCount: number
+      treeCount: number
     }
   }
 }
@@ -60,7 +67,7 @@ async function fetchTerrain(file: string) {
   return response
 }
 
-function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSampler, morphProgress: number) {
+function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSampler, morphProgress: () => number) {
   const container = document.querySelector<HTMLElement>("#mapLabels")!
   const markers: [string, Point][] = [["Góra Zamkowa", landmarks.summit], ["Targowisko", landmarks.market]]
   const labels = markers.map(([title, { x, z }]) => {
@@ -68,15 +75,17 @@ function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSam
     node.className = "map-label"
     node.textContent = title
     container.append(node)
-    return { node, anchor: new Vector3(x, sampler.getMorphedElevationAt(x, z, morphProgress) + 1, z) }
+    return { node, x, z, anchor: new Vector3(x, sampler.getElevationAt(x, z) + 1, z) }
   })
   const identity = Matrix.Identity()
   scene.onAfterRenderObservable.add(() => {
     const viewport = camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight)
-    for (const { node, anchor } of labels) {
-      const p = Vector3.Project(anchor, identity, scene.getTransformMatrix(), viewport)
-      node.hidden = p.z < 0 || p.z > 1 || camera.beta > 1.15
-      node.style.transform = `translate(${p.x}px, ${p.y}px) translateY(-50%)`
+    const progress = morphProgress()
+    for (const label of labels) {
+      label.anchor.y = sampler.getMorphedElevationAt(label.x, label.z, progress) + 1
+      const p = Vector3.Project(label.anchor, identity, scene.getTransformMatrix(), viewport)
+      label.node.hidden = p.z < 0 || p.z > 1 || camera.beta > 1.15
+      label.node.style.transform = `translate(${p.x}px, ${p.y}px) translateY(-50%)`
     }
   })
 }
@@ -106,18 +115,60 @@ async function start() {
 
     const atmosphere = createAtmosphere(scene, camera, engine)
     const terrainView = await createTerrain(scene, sampler, atmosphere.shadows)
-    terrainView.setMorphProgress(morphProgress)
-    camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, terrainView.morphProgress), z))
-    if (preset === "modern") addMapLabels(scene, camera, sampler, terrainView.morphProgress)
-    await scene.whenReadyAsync()
-    scene.onAfterRenderObservable.addOnce(() => {
-      status.hidden = true
+    const forest = createForest(scene, sampler, atmosphere.shadows)
+    const followCamera = preset === "modern" || preset === "morph"
+    const morph = createMorphController({
+      scene,
+      camera,
+      canvas,
+      sampler,
+      terrain: terrainView,
+      forest,
+      initial: initialMorphSnapshot(morphProgress),
+      followCamera,
+    })
+    const eraBadge = document.querySelector<HTMLElement>("#eraBadge")!
+    const introCard = document.querySelector<HTMLElement>("#introCard")!
+    const aerialToggle = document.querySelector<HTMLButtonElement>("#aerialToggle")!
+    const eraSliderLabel = document.querySelector<HTMLElement>("#eraSliderLabel")!
+    const eraSlider = document.querySelector<HTMLInputElement>("#eraSlider")!
+    const publish = () => {
+      eraBadge.hidden = false
+      eraBadge.textContent = formatEraYear(morph.year)
+      const aerial = morph.mode === "aerial"
+      eraSliderLabel.hidden = !aerial
+      aerialToggle.setAttribute("aria-pressed", String(aerial))
+      if (document.activeElement !== eraSlider) eraSlider.value = String(morph.progress)
+      introCard.hidden = preset !== "modern" || morph.cinematicMode !== "aerial_2026"
       window.__SZURPILY_DEBUG__ = {
         scene: preset,
         sampler: sampler.stats,
-        morphProgress: terrainView.morphProgress,
+        morphProgress: morph.progress,
+        year: morph.year,
+        mode: morph.mode,
         lakesCount: terrainView.lakesCount,
+        treeCount: forest.treeCount,
       }
+    }
+    document.querySelector<HTMLButtonElement>("#rewindButton")!.addEventListener("click", () => morph.startMorphTo1270())
+    document.querySelector<HTMLButtonElement>("#exploreNow")!.addEventListener("click", () => morph.skipTo1270())
+    aerialToggle.addEventListener("click", () => morph.toggleAerial())
+    eraSlider.addEventListener("input", () => morph.setMorphProgress(Number(eraSlider.value)))
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "m" && event.key !== "M" || event.repeat) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
+      event.preventDefault()
+      morph.toggleAerial()
+    })
+    morph.onMorphProgress(publish)
+    publish()
+    window.__SZURPILY_MORPH__ = morph
+    if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
+    if (preset === "modern") addMapLabels(scene, camera, sampler, () => morph.progress)
+    await scene.whenReadyAsync()
+    scene.onAfterRenderObservable.addOnce(() => {
+      status.hidden = true
+      publish()
       window.__SZURPILY_READY__ = true
     })
     window.addEventListener("resize", () => engine.resize())
