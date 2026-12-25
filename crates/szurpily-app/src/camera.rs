@@ -2,7 +2,7 @@ use bevy::{
     camera::Exposure,
     input::mouse::AccumulatedMouseMotion,
     light::AtmosphereEnvironmentMapLight,
-    pbr::{AtmosphereSettings, ContactShadows},
+    pbr::{AtmosphereSettings, ContactShadows, DistanceFog, FogFalloff},
     post_process::bloom::Bloom,
     prelude::*,
     render::view::Tonemapping,
@@ -44,6 +44,7 @@ pub fn spawn_camera_components(
     Transform,
     AtmosphereSettings,
     AtmosphereEnvironmentMapLight,
+    DistanceFog,
     Exposure,
     Tonemapping,
     Bloom,
@@ -66,6 +67,15 @@ pub fn spawn_camera_components(
         AtmosphereEnvironmentMapLight {
             intensity: 1.5,
             ..default()
+        },
+        DistanceFog {
+            color: Color::srgba(0.60, 0.70, 0.78, 1.0),
+            directional_light_color: Color::srgba(1.0, 0.88, 0.68, 0.45),
+            directional_light_exponent: 18.0,
+            falloff: FogFalloff::Linear {
+                start: 560.0,
+                end: 1850.0,
+            },
         },
         Exposure { ev100: 13.0 },
         Tonemapping::AcesFitted,

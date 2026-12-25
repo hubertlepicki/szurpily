@@ -1,0 +1,112 @@
+# Reproducible CC0 Photoscanned Asset Manifest (ambientCG + Poly Haven)
+# Run: python3 scripts/fetch_assets.py
+
+[textures.meadow_grass]
+provider = "ambientcg"
+id = "Grass004"
+resolution = "2K"
+
+[textures.woodland_floor]
+provider = "polyhaven"
+id = "forrest_ground_01"
+resolution = "2k"
+
+[textures.packed_earth]
+provider = "polyhaven"
+id = "brown_mud_02"
+resolution = "2k"
+
+[textures.moraine_rock]
+provider = "ambientcg"
+id = "Rock064"
+resolution = "2K"
+
+[textures.fieldstone]
+provider = "ambientcg"
+id = "Rock063"
+resolution = "2K"
+
+[textures.cobblestone]
+provider = "polyhaven"
+id = "cobblestone_02"
+resolution = "2k"
+
+[textures.pine_bark]
+provider = "polyhaven"
+id = "bark_brown_01"
+resolution = "2k"
+
+[textures.oak_bark]
+provider = "polyhaven"
+id = "bark_brown_02"
+resolution = "2k"
+
+[textures.birch_bark]
+provider = "ambientcg"
+id = "Bark016"
+resolution = "2K"
+
+[textures.weathered_logs]
+provider = "ambientcg"
+id = "Wood098"
+resolution = "2K"
+
+[textures.timber_planks]
+provider = "ambientcg"
+id = "Planks037A"
+resolution = "2K"
+
+[textures.reed_thatch]
+provider = "polyhaven"
+id = "reed_roof_04"
+resolution = "2k"
+
+[textures.clay_daub]
+provider = "polyhaven"
+id = "clay_plaster"
+resolution = "2k"
+
+[textures.rough_linen]
+provider = "ambientcg"
+id = "Fabric085"
+resolution = "2K"
+
+[models.boulder_01]
+provider = "polyhaven"
+id = "boulder_01"
+resolution = "2k"
+
+[models.coast_rocks_01]
+provider = "polyhaven"
+id = "coast_rocks_01"
+resolution = "2k"
+
+[models.tree_stump_01]
+provider = "polyhaven"
+id = "tree_stump_01"
+resolution = "2k"
+
+[models.dead_tree_trunk_02]
+provider = "polyhaven"
+id = "dead_tree_trunk_02"
+resolution = "2k"
+
+[models.fern_02]
+provider = "polyhaven"
+id = "fern_02"
+resolution = "2k"
+
+[models.barrel_01]
+provider = "polyhaven"
+id = "Barrel_01"
+resolution = "2k"
+
+[models.wicker_basket_01]
+provider = "polyhaven"
+id = "wicker_basket_01"
+resolution = "2k"
+
+[models.ceramic_pot]
+provider = "polyhaven"
+id = "ceramic_pot"
+resolution = "2k"
