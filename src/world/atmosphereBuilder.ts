@@ -28,13 +28,14 @@ export interface SzurpilyAtmosphere {
   horizon: Color3
 }
 
-export function createAtmosphere(scene: Scene, camera: Camera, engine: Engine): SzurpilyAtmosphere {
+export function createAtmosphere(scene: Scene, camera: Camera | readonly Camera[], engine: Engine): SzurpilyAtmosphere {
+  const cameras = Array.isArray(camera) ? [...camera] : [camera]
   scene.clearColor.set(haze.r, haze.g, haze.b, 1)
   scene.fogMode = Scene.FOGMODE_LINEAR
   scene.fogStart = 550
   scene.fogEnd = 2100
   scene.fogColor = haze.clone()
-  camera.maxZ = 12000
+  for (const view of cameras) view.maxZ = 12000
 
   const fill = new HemisphericLight("Sky fill", Vector3.Up(), scene)
   fill.intensity = 0.85
@@ -64,7 +65,7 @@ export function createAtmosphere(scene: Scene, camera: Camera, engine: Engine): 
   shadows.transparencyShadow = false
 
   buildSky(scene)
-  attachGrade(scene, camera, engine)
+  attachGrade(scene, cameras, engine)
   return { sun, fill, shadows, horizon: haze }
 }
 
@@ -122,9 +123,9 @@ function buildSky(scene: Scene) {
   sky.material = material
 }
 
-function attachGrade(scene: Scene, camera: Camera, engine: Engine) {
+function attachGrade(scene: Scene, cameras: readonly Camera[], engine: Engine) {
   try {
-    const pipeline = new DefaultRenderingPipeline("Golden hour", engine.webGLVersion >= 2, scene, [camera])
+    const pipeline = new DefaultRenderingPipeline("Golden hour", engine.webGLVersion >= 2, scene, [...cameras])
     pipeline.samples = 1
     pipeline.fxaaEnabled = true
     pipeline.bloomEnabled = true

@@ -5,6 +5,7 @@
   background: #191e1c;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; }
 main { height: 100dvh; position: relative; overflow: hidden; }
 #renderCanvas { width: 100%; height: 100%; display: block; outline-offset: -2px; touch-action: none; }
@@ -120,6 +121,101 @@ footer span:last-child { text-align: right; }
 #mapLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .map-label { position: absolute; width: max-content; color: #fff7e2; font: 16px Georgia, serif; text-shadow: 0 1px 3px #000, 0 1px 8px #111; }
 .map-label::before { content: ''; display: inline-block; width: 5px; height: 5px; border: 1px solid #fff4d6; border-radius: 50%; background: #766740; margin: 0 5px 2px -3px; }
+#exploreHud { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+#zoneBadge {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid #596052;
+  border-radius: 999px;
+  background: #171c1acc;
+  color: #f3ead4;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+#compass {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  width: 280px;
+  height: 28px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  border-bottom: 1px solid #596052aa;
+  background: linear-gradient(90deg, transparent, #171c1a99 18%, #171c1a99 82%, transparent);
+}
+#compassTrack { position: absolute; inset: 0; }
+.compass-tick, .compass-hill {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  color: #f3ead4;
+  font: 600 12px/1 system-ui, sans-serif;
+  letter-spacing: .08em;
+}
+.compass-hill {
+  top: 2px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid #e2a23a;
+  filter: drop-shadow(0 0 4px #e2a23a);
+}
+.compass-edge { opacity: .55; }
+#compassCenter {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: #d7bd89;
+}
+#historyDrawer {
+  position: absolute;
+  left: clamp(16px, 3vw, 40px);
+  bottom: 78px;
+  width: min(420px, calc(100% - 32px));
+  padding: 14px 16px 12px;
+  background: #171c1ae8;
+  border: 1px solid #596052;
+  border-radius: 6px;
+  pointer-events: auto;
+}
+#historyEra { margin: 0; color: #d7bd89; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .12em; }
+#historyTitle { margin: 6px 0 0; font: normal 22px/1.2 Georgia, serif; }
+#historySummary { margin: 8px 0 0; color: #f0ebdc; }
+#historySource { margin: 10px 0 0; color: #c3c5b9; font-size: 12px; }
+#exploreBar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px 8px 14px;
+  background: #171c1ae0;
+  border: 1px solid #596052;
+  border-radius: 6px;
+  pointer-events: auto;
+}
+#exploreBar p { margin: 0; color: #c3c5b9; font-size: 12px; white-space: nowrap; }
+#historyToggle {
+  flex: none;
+  color: #1c1914;
+  background: #d7bd89;
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
 @media (max-width: 600px) {
   header { gap: 4px; }
   label { font-size: 11px; }
@@ -131,4 +227,9 @@ footer span:last-child { text-align: right; }
   #eraSlider { width: 96px; }
   #introCard { bottom: 148px; }
   #introCard h2 { font-size: 22px; }
+  #zoneBadge { top: 72px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+  #compass { top: 108px; width: min(280px, calc(100% - 24px)); }
+  #exploreBar { flex-wrap: wrap; justify-content: center; }
+  #exploreBar p { white-space: normal; text-align: center; }
+  #historyDrawer { bottom: 108px; }
 }

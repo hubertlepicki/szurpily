@@ -62,11 +62,9 @@ export function createMorphController(options: {
       commit(reduceMorph(snapshot, { type: "start" }))
     },
     enterAerialMode() {
-      followCamera = true
       commit(reduceMorph(snapshot, { type: "enterAerial" }))
     },
     skipTo1270() {
-      followCamera = true
       commit(reduceMorph(snapshot, { type: "skip" }))
     },
     setMorphProgress(t: number) {
