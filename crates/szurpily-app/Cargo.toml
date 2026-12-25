@@ -1,0 +1,10 @@
+[package]
+name = "szurpily-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy = { version = "0.20.1", features = ["dynamic_linking", "png", "jpeg", "tonemapping_luts"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+szurpily-domain = { path = "../szurpily-domain" }

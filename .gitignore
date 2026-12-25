@@ -1,4 +1,6 @@
-node_modules/
-dist/
-artifacts/screenshots/
-.vitest
+/target
+/qa_output
+/assets/cc0
+/assets/gis/raw
+**/*.rs.bk
+.DS_Store
