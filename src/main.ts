@@ -5,6 +5,7 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector"
 import { Scene } from "@babylonjs/core/scene"
 import { CollisionSystem } from "./player/collisionSystem"
 import { createExplorationController, type ExplorationController } from "./player/explorationController"
+import { createDialogueUi } from "./ui/dialogueUi"
 import { createExplorationHud } from "./ui/hud"
 import { createAtmosphere } from "./world/atmosphereBuilder"
 import { createForest } from "./world/forestBuilder"
@@ -39,7 +40,7 @@ const eraBlend = {
 
 const groundViews = {
   market: { x: -104, z: -18, lookAt: landmarks.summit, pitch: -0.05 },
-  dialogue: { x: -104, z: -13, lookAt: landmarks.canalCrossing, pitch: 0.04 },
+  dialogue: { x: -99.2, z: -16.2, lookAt: { x: -96, z: -15 }, pitch: 0.16 },
   podgrodzie: { x: -124, z: -76, lookAt: landmarks.summit, pitch: 0.02 },
   bridge: { x: -52, z: 80, lookAt: landmarks.lowerSouthGate, pitch: -0.08 },
   hillfort: { x: 36, z: 238, lookAt: { x: 2, z: 198 }, pitch: -0.02 },
@@ -63,6 +64,8 @@ declare global {
       npcCount: number
       player: { x: number, y: number, z: number, yaw: number, zoneId: string, zoneName: string }
       historyOpen: boolean
+      activeDialogueNpc: string | null
+      nearestInteractableNpc: string | null
     }
   }
 }
@@ -174,6 +177,8 @@ async function start() {
     const eraSlider = document.querySelector<HTMLInputElement>("#eraSlider")!
     const footer = document.querySelector<HTMLElement>("footer")!
     const hud = createExplorationHud(sampler)
+    const dialogue = createDialogueUi(exploration, npcs)
+    let stageDanylo = preset === "dialogue"
     const marketYaw = yawToward(landmarks.market, landmarks.summit)
     const syncView = () => {
       const exploring = morph.mode === "exploring"
@@ -188,6 +193,12 @@ async function start() {
       if (!exploring && morph.mode !== "morphing") camera.attachControl(canvas, true)
       hud.setVisible(exploring)
       footer.hidden = exploring
+      if (exploring && stageDanylo) {
+        stageDanylo = false
+        const danylo = npcs.getNpcSnapshots().find((npc) => npc.id === "danylo")
+        if (danylo) dialogue.open(danylo, spawn.x, spawn.z)
+      }
+      if (!exploring && dialogue.isOpen()) dialogue.close()
       publish()
     }
     const publish = () => {
@@ -200,6 +211,9 @@ async function start() {
       introCard.hidden = preset !== "modern" || morph.cinematicMode !== "aerial_2026"
       const pose = exploration.getPose()
       const zone = sampler.getZoneAt(pose.x, pose.z)
+      const nearest = morph.mode === "exploring"
+        ? npcs.findNearestInteractable(pose.x, pose.z, 5.2)
+        : null
       window.__SZURPILY_DEBUG__ = {
         scene: preset,
         sampler: sampler.stats,
@@ -213,12 +227,43 @@ async function start() {
         npcCount: npcs.npcCount,
         player: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, zoneId: zone.id, zoneName: zone.name },
         historyOpen: hud.isHistoryOpen(),
+        activeDialogueNpc: dialogue.activeNpcId(),
+        nearestInteractableNpc: nearest?.id ?? null,
       }
     }
     document.querySelector<HTMLButtonElement>("#rewindButton")!.addEventListener("click", () => morph.startMorphTo1270())
     document.querySelector<HTMLButtonElement>("#exploreNow")!.addEventListener("click", () => morph.skipTo1270())
     aerialToggle.addEventListener("click", () => morph.toggleAerial())
     eraSlider.addEventListener("input", () => morph.setMorphProgress(Number(eraSlider.value)))
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
+      if (dialogue.isOpen()) {
+        if (event.code === "Escape") {
+          event.preventDefault()
+          dialogue.close()
+          return
+        }
+        if (event.code === "KeyE" && dialogue.isClosingNode()) {
+          event.preventDefault()
+          dialogue.close()
+          return
+        }
+        const choice = ["Digit1", "Digit2", "Digit3"].indexOf(event.code)
+        if (choice >= 0) {
+          event.preventDefault()
+          dialogue.choose(choice)
+        }
+        return
+      }
+      if (event.code === "KeyE" && morph.mode === "exploring") {
+        const pose = exploration.getPose()
+        const npc = npcs.findNearestInteractable(pose.x, pose.z, 5.2)
+        if (!npc) return
+        event.preventDefault()
+        dialogue.open(npc, pose.x, pose.z)
+      }
+    })
     window.addEventListener("keydown", (event) => {
       if (event.key !== "m" && event.key !== "M" || event.repeat) return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
@@ -243,7 +288,12 @@ async function start() {
       const step = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0
       exploration.update(step)
       npcs.update(step)
-      hud.update(exploration.getPose())
+      const pose = exploration.getPose()
+      hud.update(pose)
+      const exploring = morph.mode === "exploring"
+      const nearest = exploring ? npcs.findNearestInteractable(pose.x, pose.z, 5.2) : null
+      dialogue.updateProximity(nearest, exploring)
+      dialogue.updateAmbient(npcs.getNpcSnapshots(), pose.x, pose.z, exploring, step)
       publish()
     })
     await scene.whenReadyAsync()
