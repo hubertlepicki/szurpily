@@ -6,9 +6,20 @@ import { preview } from "vite"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const output = new URL("../artifacts/screenshots/", import.meta.url)
-const scenes = process.argv.length > 2 ? process.argv.slice(2) : ["modern"]
+const suite = [
+  ["modern", "01-modern-birdseye.png"],
+  ["morph", "02-mid-morph.png"],
+  ["market", "03-targowisko-market.png"],
+  ["dialogue", "04-npc-dialogue.png"],
+  ["podgrodzie", "05-podgrodzie-homesteads.png"],
+  ["bridge", "06-bridge-and-approach.png"],
+  ["hillfort", "07-hillfort-ramparts-soldiers.png"],
+]
+const jobs = process.argv.length > 2
+  ? process.argv.slice(2).map((scene) => ({ scene, file: `${scene}.png` }))
+  : suite.map(([scene, file]) => ({ scene, file }))
 
-async function capture(browser, origin, scene) {
+async function capture(browser, origin, scene, file) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   try {
     const errors = []
@@ -38,8 +49,8 @@ async function capture(browser, origin, scene) {
     })
     assert.equal(glStatus, 0, `WebGL error for ${scene}`)
     assert.deepEqual(errors, [], `Render errors for ${scene}: ${errors.join("\n")}`)
-    await writeFile(new URL(`${scene}.png`, output), png)
-    console.log(`${scene}: artifacts/screenshots/${scene}.png (1280×720, zero errors)`)
+    await writeFile(new URL(file, output), png)
+    console.log(`${scene}: artifacts/screenshots/${file} (1280×720, zero errors)`)
   } finally {
     await page.close()
   }
@@ -52,7 +63,7 @@ try {
   browser = await chromium.launch({
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
   })
-  for (const scene of scenes) await capture(browser, server.resolvedUrls.local[0], scene)
+  for (const job of jobs) await capture(browser, server.resolvedUrls.local[0], job.scene, job.file)
 } finally {
   try {
     await browser?.close()

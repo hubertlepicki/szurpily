@@ -5,7 +5,12 @@ import { type TerrainSampler } from "../world/terrainSampler"
 export interface ExplorationHud {
   setVisible(visible: boolean): void
   isHistoryOpen(): boolean
+  setSoundMuted(muted: boolean): void
   update(pose: { x: number, z: number, yaw: number }): void
+}
+
+export interface HudActions {
+  onToggleSound(): boolean
 }
 
 const cardinals = [
@@ -15,7 +20,7 @@ const cardinals = [
   { label: "W", deg: 270 },
 ]
 
-export function createExplorationHud(sampler: TerrainSampler): ExplorationHud {
+export function createExplorationHud(sampler: TerrainSampler, actions: HudActions): ExplorationHud {
   const root = document.querySelector<HTMLElement>("#exploreHud")!
   const zoneBadge = document.querySelector<HTMLElement>("#zoneBadge")!
   const drawer = document.querySelector<HTMLElement>("#historyDrawer")!
@@ -24,6 +29,7 @@ export function createExplorationHud(sampler: TerrainSampler): ExplorationHud {
   const summary = document.querySelector<HTMLElement>("#historySummary")!
   const source = document.querySelector<HTMLElement>("#historySource")!
   const toggle = document.querySelector<HTMLButtonElement>("#historyToggle")!
+  const soundToggle = document.querySelector<HTMLButtonElement>("#soundToggle")!
   const track = document.querySelector<HTMLElement>("#compassTrack")!
   const ticks = cardinals.map(({ label, deg }) => {
     const tick = document.createElement("span")
@@ -50,6 +56,10 @@ export function createExplorationHud(sampler: TerrainSampler): ExplorationHud {
       else drawer.hidden = !historyOpen
     },
     isHistoryOpen: () => historyOpen,
+    setSoundMuted(muted) {
+      soundToggle.setAttribute("aria-pressed", String(!muted))
+      soundToggle.textContent = muted ? "Muted (V)" : "Sound (V)"
+    },
     update(pose) {
       const zone = sampler.getZoneAt(pose.x, pose.z)
       zoneBadge.textContent = zone.name
@@ -69,6 +79,7 @@ export function createExplorationHud(sampler: TerrainSampler): ExplorationHud {
   }
 
   toggle.addEventListener("click", () => setHistory(!historyOpen))
+  soundToggle.addEventListener("click", () => hud.setSoundMuted(actions.onToggleSound()))
   window.addEventListener("keydown", (event) => {
     if (event.code !== "KeyH" || event.repeat || !visible) return
     const target = event.target

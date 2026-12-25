@@ -38,9 +38,9 @@ export function createAtmosphere(scene: Scene, camera: Camera | readonly Camera[
   for (const view of cameras) view.maxZ = 12000
 
   const fill = new HemisphericLight("Sky fill", Vector3.Up(), scene)
-  fill.intensity = 0.85
+  fill.intensity = 1.05
   fill.diffuse = new Color3(0.74, 0.82, 0.9)
-  fill.groundColor = new Color3(0.46, 0.42, 0.28)
+  fill.groundColor = new Color3(0.56, 0.51, 0.38)
   fill.specular = Color3.Black()
 
   const sun = new DirectionalLight("Afternoon sun", sunRay, scene)
