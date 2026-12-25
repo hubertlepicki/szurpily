@@ -10,6 +10,7 @@ mod headless;
 mod hillfort;
 mod mesh_kit;
 mod scene;
+mod settlement;
 mod terrain_builder;
 mod terrain_material;
 mod water_material;
@@ -27,7 +28,7 @@ use bevy::{
 use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
-    architecture::{init_architecture_materials, spawn_issue22_architectural_showcase},
+    architecture::init_architecture_materials,
     assets::workspace_assets_dir,
     camera::{explorer_camera_control, spawn_camera_components},
     cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
@@ -36,6 +37,7 @@ use crate::{
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
     hillfort::spawn_hillfort_and_bridge,
     scene::setup_baltic_atmosphere_and_sun,
+    settlement::spawn_full_1270_settlement,
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
     terrain_material::SzurpilyTerrainMaterial,
     water_material::{SzurpilyWaterMaterial, animate_water_system},
@@ -104,8 +106,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     spawn_baltic_foliage,
                     (
                         init_architecture_materials,
-                        spawn_issue22_architectural_showcase,
                         spawn_hillfort_and_bridge,
+                        spawn_full_1270_settlement,
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -156,8 +158,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     spawn_baltic_foliage,
                     (
                         init_architecture_materials,
-                        spawn_issue22_architectural_showcase,
                         spawn_hillfort_and_bridge,
+                        spawn_full_1270_settlement,
                     )
                         .chain(),
                     setup_headless_camera,
