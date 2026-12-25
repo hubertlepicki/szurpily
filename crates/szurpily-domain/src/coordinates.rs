@@ -107,7 +107,7 @@ const LANDMARKS: Landmarks = Landmarks {
     market_east_rampart: MapPoint::new(-50.0, -18.0),
     podgrodzie_homesteads: MapPoint::new(-127.0, -78.0),
     noble_zagroda: MapPoint::new(-162.0, -28.0),
-    site_3b_pond: MapPoint::new(158.0, 205.0),
+    site_3b_pond: MapPoint::new(164.0, 247.0),
     site_12_rampart: MapPoint::new(265.0, 255.0),
     mosiezysko: MapPoint::new(-235.0, -42.0),
     jeglowek_watchtower_island: MapPoint::new(42.0, 428.0),

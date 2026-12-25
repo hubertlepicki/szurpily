@@ -1,0 +1,25 @@
+{
+  "source": "Polish Geoportal (GUGiK) NMT GRID1 1m LiDAR WCS (DTM_PL-KRON86-NH_TIFF)",
+  "crs": "EPSG:2180",
+  "origin_easting": 753012.0,
+  "origin_northing": 714512.0,
+  "base_water_elev_m": 183.34,
+  "min_elev_m": 160.0,
+  "max_elev_m": 254.0,
+  "core": {
+    "file": "szurpily_core_1m.bin",
+    "world_size_m": 1024.0,
+    "grid_size": 1025,
+    "meters_per_cell": 1.0,
+    "real_min_elev_m": 183.24,
+    "real_max_elev_m": 230.86
+  },
+  "outer": {
+    "file": "szurpily_outer_4m.bin",
+    "world_size_m": 4096.0,
+    "grid_size": 1025,
+    "meters_per_cell": 4.0,
+    "real_min_elev_m": 162.938,
+    "real_max_elev_m": 251.378
+  }
+}

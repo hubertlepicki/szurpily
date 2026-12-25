@@ -254,15 +254,21 @@ fn save_captured_png(
     let (width, height) = rgb.dimensions();
 
     let mut luma_sum = 0.0_f64;
+    let mut luma_sq_sum = 0.0_f64;
     for pixel in rgb.pixels() {
         let r = pixel[0] as f64 / 255.0;
         let g = pixel[1] as f64 / 255.0;
         let b = pixel[2] as f64 / 255.0;
-        luma_sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        luma_sum += y;
+        luma_sq_sum += y * y;
     }
-    let mean_luma = (luma_sum / (width as f64 * height as f64).max(1.0)) as f32;
+    let count = (width as f64 * height as f64).max(1.0);
+    let mean_luma = (luma_sum / count) as f32;
+    let variance = (luma_sq_sum / count - (mean_luma as f64).powi(2)).max(0.0);
+    let luma_stddev = variance.sqrt() as f32;
 
-    if mean_luma < 0.005 {
+    if mean_luma < 0.005 || luma_stddev < 0.015 {
         return CaptureOutcome::BlankFrame(mean_luma);
     }
 

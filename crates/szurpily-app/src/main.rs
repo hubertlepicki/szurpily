@@ -1,14 +1,20 @@
 #![deny(warnings)]
 
+mod assets;
 mod camera;
 mod cli;
 mod headless;
 mod scene;
+mod terrain_builder;
+mod terrain_material;
+mod water_material;
 
 use std::{process::ExitCode, time::Duration};
 
 use bevy::{
     app::ScheduleRunnerPlugin,
+    asset::AssetPlugin,
+    pbr::MaterialPlugin,
     prelude::*,
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
@@ -16,10 +22,14 @@ use bevy::{
 use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
+    assets::workspace_assets_dir,
     camera::{explorer_camera_control, spawn_camera_components},
     cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
-    scene::setup_walking_skeleton_scene,
+    scene::setup_baltic_atmosphere_and_sun,
+    terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
+    terrain_material::SzurpilyTerrainMaterial,
+    water_material::{SzurpilyWaterMaterial, animate_water_system},
 };
 
 fn main() -> ExitCode {
@@ -41,30 +51,50 @@ fn main() -> ExitCode {
 }
 
 fn run_app(config: AppConfig) -> Result<(), String> {
+    let terrain_res = load_terrain_resource()?;
+    let asset_plugin = AssetPlugin {
+        file_path: workspace_assets_dir(),
+        ..default()
+    };
+
     match &config.mode {
         RunMode::Interactive { initial_preset } => {
             let preset = match initial_preset {
                 Some(id) if id == "skeleton" => skeleton_preset(),
-                Some(id) => *find_preset(id)
-                    .ok_or_else(|| format!("unknown camera preset: {id}"))?,
+                Some(id) => {
+                    *find_preset(id).ok_or_else(|| format!("unknown camera preset: {id}"))?
+                }
                 None => canonical_presets()[0],
             };
 
             let mut app = App::new();
-            app.add_plugins(DefaultPlugins.set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "Szurpiły · 1270 AD".to_string(),
-                    resolution: WindowResolution::new(config.width, config.height),
-                    ..default()
-                }),
-                ..default()
-            }))
+            app.add_plugins(
+                DefaultPlugins
+                    .set(asset_plugin)
+                    .set(WindowPlugin {
+                        primary_window: Some(Window {
+                            title: "Szurpiły · 1270 AD".to_string(),
+                            resolution: WindowResolution::new(config.width, config.height),
+                            ..default()
+                        }),
+                        ..default()
+                    }),
+            )
+            .add_plugins((
+                MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
+                MaterialPlugin::<SzurpilyWaterMaterial>::default(),
+            ))
+            .insert_resource(terrain_res)
             .insert_resource(InitialInteractivePreset(preset))
             .add_systems(
                 Startup,
-                (setup_walking_skeleton_scene, setup_interactive_camera),
+                (
+                    setup_baltic_atmosphere_and_sun,
+                    spawn_terrain_and_water,
+                    setup_interactive_camera,
+                ),
             )
-            .add_systems(Update, explorer_camera_control);
+            .add_systems(Update, (explorer_camera_control, animate_water_system));
 
             match app.run() {
                 AppExit::Success => Ok(()),
@@ -76,6 +106,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             let mut app = App::new();
             app.add_plugins(
                 DefaultPlugins
+                    .set(asset_plugin)
                     .set(WindowPlugin {
                         primary_window: None,
                         exit_condition: ExitCondition::DontExit,
@@ -86,9 +117,21 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(
                 1.0 / 60.0,
             )))
+            .add_plugins((
+                MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
+                MaterialPlugin::<SzurpilyWaterMaterial>::default(),
+            ))
+            .insert_resource(terrain_res)
             .insert_resource(HeadlessCaptureState::new(jobs, config.width, config.height))
-            .add_systems(Startup, (setup_walking_skeleton_scene, setup_headless_camera))
-            .add_systems(Update, drive_headless_capture);
+            .add_systems(
+                Startup,
+                (
+                    setup_baltic_atmosphere_and_sun,
+                    spawn_terrain_and_water,
+                    setup_headless_camera,
+                ),
+            )
+            .add_systems(Update, (drive_headless_capture, animate_water_system));
 
             match app.run() {
                 AppExit::Success => Ok(()),
