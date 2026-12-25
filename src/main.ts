@@ -11,6 +11,7 @@ import { createForest } from "./world/forestBuilder"
 import { createMorphController, type SzurpilyMorph } from "./world/morphController"
 import { formatEraYear, initialMorphSnapshot, type ControllerMode } from "./world/morphState"
 import { landmarks, type Point } from "./world/szurpilyLayout"
+import { createSettlement } from "./world/settlementBuilder"
 import { createTerrain } from "./world/terrainBuilder"
 import { TerrainSampler, type TerrainMetadata } from "./world/terrainSampler"
 
@@ -35,9 +36,9 @@ const eraBlend = {
 } as const
 
 const groundViews = {
-  market: { x: -104, z: -13, lookAt: landmarks.summit, pitch: -0.04 },
+  market: { x: -104, z: -18, lookAt: landmarks.summit, pitch: -0.05 },
   dialogue: { x: -104, z: -13, lookAt: landmarks.canalCrossing, pitch: 0.04 },
-  podgrodzie: { x: -127, z: -78, lookAt: { x: -47, z: 2 }, pitch: -0.02 },
+  podgrodzie: { x: -124, z: -76, lookAt: landmarks.summit, pitch: 0.02 },
   bridge: { x: -56, z: 76, lookAt: landmarks.summit, pitch: -0.1 },
   hillfort: { x: 23, z: 230, lookAt: { x: 108, z: 32 }, pitch: 0.16 },
 } as const
@@ -55,6 +56,7 @@ declare global {
       mode: ControllerMode
       lakesCount: number
       treeCount: number
+      settlementStructures: number
       player: { x: number, y: number, z: number, yaw: number, zoneId: string, zoneName: string }
       historyOpen: boolean
     }
@@ -145,6 +147,7 @@ async function start() {
     const atmosphere = createAtmosphere(scene, [camera, exploration.camera], engine)
     const terrainView = await createTerrain(scene, sampler, atmosphere.shadows)
     const forest = createForest(scene, sampler, atmosphere.shadows)
+    const settlement = createSettlement(scene, sampler, atmosphere.shadows, collision)
     const followCamera = preset === "modern" || preset === "morph"
     const morph = createMorphController({
       scene,
@@ -199,6 +202,7 @@ async function start() {
         mode: morph.mode,
         lakesCount: terrainView.lakesCount,
         treeCount: forest.treeCount,
+        settlementStructures: settlement.structureCount,
         player: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, zoneId: zone.id, zoneName: zone.name },
         historyOpen: hud.isHistoryOpen(),
       }
@@ -213,7 +217,11 @@ async function start() {
       event.preventDefault()
       morph.toggleAerial()
     })
-    morph.onMorphProgress(syncView)
+    morph.onMorphProgress((t) => {
+      settlement.setMorphProgress(t)
+      syncView()
+    })
+    settlement.setMorphProgress(morph.progress)
     syncView()
     window.__SZURPILY_MORPH__ = morph
     if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
