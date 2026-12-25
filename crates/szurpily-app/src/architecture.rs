@@ -21,6 +21,7 @@ pub struct ArchitectureMaterials {
     pub shingles: Handle<StandardMaterial>,
     pub thatch: Handle<StandardMaterial>,
     pub fieldstone: Handle<StandardMaterial>,
+    pub earth_terrace: Handle<StandardMaterial>,
     #[allow(dead_code)]
     pub cobblestone: Handle<StandardMaterial>,
     pub clay_daub: Handle<StandardMaterial>,
@@ -86,8 +87,19 @@ impl ArchitectureMaterials {
             materials,
             "fieldstone",
             Vec2::ONE,
-            Color::srgb(0.86, 0.85, 0.82),
+            Color::srgb(0.60, 0.58, 0.53),
         );
+        let earth_terrace = load_cc0_pbr_material(
+            asset_server,
+            materials,
+            "meadow_grass",
+            Vec2::new(1.5, 1.5),
+            Color::srgb(0.46, 0.56, 0.28),
+        );
+        if let Some(mut m) = materials.get_mut(&earth_terrace) {
+            m.reflectance = 0.08;
+            m.perceptual_roughness = 0.96;
+        }
         let cobblestone = load_cc0_pbr_material(
             asset_server,
             materials,
@@ -198,6 +210,7 @@ impl ArchitectureMaterials {
             shingles,
             thatch,
             fieldstone,
+            earth_terrace,
             cobblestone,
             clay_daub,
             linen_striped,
@@ -265,6 +278,7 @@ pub fn spawn_log_dwelling(
     let origin = Vec3::from_array(map_height_to_world(center, seat.floor_y).to_array());
 
     let mut stone = MetricMeshBuilder::new();
+    let mut earth = MetricMeshBuilder::new();
     let mut logs = MetricMeshBuilder::new();
     let mut daub = MetricMeshBuilder::new();
     let mut planks = MetricMeshBuilder::new();
@@ -278,17 +292,47 @@ pub fn spawn_log_dwelling(
     let wall_h = spec.wall_height_m;
     let ridge_h = spec.ridge_height_m;
 
-    // 1. Battered fieldstone plinth extending deep below the lowest hillside corner
+    // 1. Gentle turf-covered earthen terrace berm + LOW dry-laid glacial fieldstone sill (podwalina)
+    //    and protruding corner boulders (kamienie węgłowe) — matching Engel's 13th-c. Szurpiły excavations.
     let plinth_bottom = seat.footing_bottom_y - seat.floor_y;
+    let stone_course_bottom = -0.34_f32;
+    if plinth_bottom < stone_course_bottom - 0.05 {
+        let drop = (stone_course_bottom - plinth_bottom).max(0.2);
+        let flare = (drop * 1.45).clamp(1.2, 3.4);
+        earth.add_frustum_box(
+            Vec3::new(0.0, plinth_bottom - 0.12, 0.0),
+            w + 0.8 + flare,
+            d + 0.8 + flare,
+            Vec3::new(0.0, stone_course_bottom + 0.06, 0.0),
+            w + 0.58,
+            d + 0.58,
+            2.2,
+        );
+    }
     stone.add_frustum_box(
-        Vec3::new(0.0, plinth_bottom, 0.0),
-        w + 0.75,
-        d + 0.75,
-        Vec3::new(0.0, 0.05, 0.0),
-        w + 0.42,
-        d + 0.42,
-        1.6,
+        Vec3::new(0.0, stone_course_bottom - 0.06, 0.0),
+        w + 0.52,
+        d + 0.52,
+        Vec3::new(0.0, 0.04, 0.0),
+        w + 0.30,
+        d + 0.30,
+        1.5,
     );
+    // Irregular glacial corner boulders (kamienie węgłowe) & mid-wall sill stones under the podwalina
+    for &sx in &[-1.0_f32, 0.0, 1.0] {
+        for &sz in &[-1.0_f32, 1.0] {
+            let bx = sx * (hw + 0.10);
+            let bz = sz * (hd + 0.10);
+            let bw = if sx == 0.0 { 0.58 } else { 0.72 };
+            let bd = if sx == 0.0 { 0.48 } else { 0.66 };
+            stone.add_box(
+                Vec3::new(bx, -0.16, bz),
+                Vec3::new(bw, 0.38, bd),
+                Quat::from_rotation_y(sx * 0.22 + sz * 0.14),
+                1.0,
+            );
+        }
+    }
 
     // 2. Recessed clay-daub thermal core between logs
     daub.add_box(
@@ -584,6 +628,7 @@ pub fn spawn_log_dwelling(
         yaw_rad,
         vec![
             (stone, mats.fieldstone.clone()),
+            (earth, mats.earth_terrace.clone()),
             (logs, mats.logs.clone()),
             (daub, mats.clay_daub.clone()),
             (planks, mats.planks.clone()),
@@ -614,6 +659,7 @@ pub fn spawn_outbuilding(
     let mut planks = MetricMeshBuilder::new();
     let mut roof = MetricMeshBuilder::new();
     let mut stone = MetricMeshBuilder::new();
+    let mut earth = MetricMeshBuilder::new();
     let mut dark = MetricMeshBuilder::new();
 
     let w = spec.width_m;
@@ -624,12 +670,22 @@ pub fn spawn_outbuilding(
     let ridge_h = spec.ridge_height_m;
     let footing_y = seat.footing_bottom_y - (seat.floor_y + lift);
 
+    let cos = yaw_rad.cos();
+    let sin = yaw_rad.sin();
+    let local_to_map = |lx: f32, lz: f32| -> MapPoint {
+        let wx = lx * cos + lz * sin;
+        let wz = -lx * sin + lz * cos;
+        MapPoint::new(center.east_m + wx, center.north_m - wz)
+    };
+
     if elevated {
-        // Six heavy oak piers with stone pad footings (rodent-safe elevated grain storehouse)
+        // Six heavy oak piers with ground-seated glacial boulder footings (rodent-safe elevated granary)
         for &px in &[-hw + 0.25, 0.0, hw - 0.25] {
             for &pz in &[-hd + 0.25, hd - 0.25] {
+                let pier_ground = sampler.world_y(local_to_map(px, pz));
+                let local_ground_y = pier_ground - (seat.floor_y + lift);
                 timber.add_log(
-                    Vec3::new(px, footing_y, pz),
+                    Vec3::new(px, local_ground_y - 0.65, pz),
                     Vec3::new(px, 0.06, pz),
                     0.15,
                     0.14,
@@ -637,9 +693,9 @@ pub fn spawn_outbuilding(
                     1.4,
                 );
                 stone.add_box(
-                    Vec3::new(px, -lift - 0.15, pz),
-                    Vec3::new(0.55, 0.42, 0.55),
-                    Quat::IDENTITY,
+                    Vec3::new(px, local_ground_y + 0.04, pz),
+                    Vec3::new(0.56, 0.34, 0.56),
+                    Quat::from_rotation_y(px * 0.3 + pz * 0.2),
                     1.0,
                 );
             }
@@ -655,23 +711,38 @@ pub fn spawn_outbuilding(
             );
         }
     } else {
-        // Low fieldstone sill course embedded into slope
+        // Post-built outbuilding (budynek słupowy): sloped earthen pad + low corner boulders & deep oak posts
+        let stone_bottom = -0.26_f32;
+        if footing_y < stone_bottom - 0.05 {
+            let drop = (stone_bottom - footing_y).max(0.2);
+            let flare = (drop * 1.1).clamp(0.7, 2.0);
+            earth.add_frustum_box(
+                Vec3::new(0.0, footing_y, 0.0),
+                w + 0.45 + flare,
+                d + 0.45 + flare,
+                Vec3::new(0.0, stone_bottom + 0.06, 0.0),
+                w + 0.38,
+                d + 0.38,
+                1.6,
+            );
+        }
         stone.add_frustum_box(
-            Vec3::new(0.0, footing_y, 0.0),
-            w + 0.45,
-            d + 0.45,
+            Vec3::new(0.0, stone_bottom - 0.04, 0.0),
+            w + 0.34,
+            d + 0.34,
             Vec3::new(0.0, 0.02, 0.0),
-            w + 0.24,
-            d + 0.24,
-            1.5,
+            w + 0.18,
+            d + 0.18,
+            1.4,
         );
     }
 
-    // Post-and-beam structural frame
+    // Post-and-beam structural frame (embedded deep into earthen pad for post-built barns)
+    let post_bot = if elevated { -0.08 } else { footing_y };
     for &px in &[-hw, 0.0, hw] {
         for &pz in &[-hd, hd] {
             timber.add_log(
-                Vec3::new(px, -0.08, pz),
+                Vec3::new(px, post_bot, pz),
                 Vec3::new(px, wall_h, pz),
                 0.11,
                 0.10,
@@ -762,6 +833,7 @@ pub fn spawn_outbuilding(
         yaw_rad,
         vec![
             (stone, mats.fieldstone.clone()),
+            (earth, mats.earth_terrace.clone()),
             (timber, mats.dark_timber.clone()),
             (planks, mats.planks.clone()),
             (roof, mats.shingles.clone()),
@@ -1220,84 +1292,4 @@ pub fn spawn_woodpile(
         yaw_rad,
         vec![(logs, mats.logs.clone())],
     );
-}
-
-/// Issue #22 architectural showcase cluster placed cleanly on the Targowisko ridge for close-up inspection.
-/// Replaced by the full Issue #24 master layout once all districts are assembled.
-pub fn spawn_issue22_architectural_showcase(
-    mut commands: Commands,
-    terrain: Res<crate::terrain_builder::TerrainResource>,
-    mats: Res<ArchitectureMaterials>,
-    mut meshes: ResMut<Assets<Mesh>>,
-) {
-    let sampler = &terrain.0;
-    // Standard 7x6 m notched-log house
-    spawn_log_dwelling(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-110.0, -6.0),
-        0.24,
-        BuildingKind::LogHouse,
-        0,
-    );
-    // Noble Hall (11x7 m with porch)
-    spawn_log_dwelling(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-128.0, -14.0),
-        -0.18,
-        BuildingKind::NobleHall,
-        1,
-    );
-    // Post-built Barn & Elevated Granary
-    spawn_outbuilding(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-98.0, -16.0),
-        0.38,
-        BuildingKind::Barn,
-    );
-    spawn_outbuilding(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-120.0, -25.0),
-        -0.12,
-        BuildingKind::Granary,
-    );
-    // Varied Market Stalls (striped linen, natural linen, madder-dyed linen)
-    spawn_market_stall(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-96.0, 2.0), -0.32, 0);
-    spawn_market_stall(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-103.0, 5.0), 0.12, 1);
-    spawn_market_stall(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-90.0, -4.0), -0.78, 2);
-    // Blacksmith Smithy & Potter's Kiln
-    spawn_smithy(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-84.0, 6.0), -0.52);
-    spawn_pottery_kiln(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-114.0, 8.0), 0.45);
-    // Boardwalk, yard fence, haystack & firewood pile
-    spawn_boardwalk_span(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-118.0, -30.0),
-        MapPoint::new(-98.0, 12.0),
-        2.6,
-    );
-    spawn_fence_span(
-        &mut commands,
-        &mut meshes,
-        &mats,
-        sampler,
-        MapPoint::new(-103.0, -23.0),
-        MapPoint::new(-88.0, -16.0),
-        1.25,
-    );
-    spawn_haystack(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-92.0, -21.0), 2.1, 3.1);
-    spawn_woodpile(&mut commands, &mut meshes, &mats, sampler, MapPoint::new(-105.0, -12.0), 0.24);
 }

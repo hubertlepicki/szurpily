@@ -56,7 +56,7 @@ pub fn spawn_hillfort_and_bridge(
     spawn_majdan_shield_racks(&mut commands, &mut meshes, &mats, sampler);
 }
 
-fn spawn_rampart_ring(
+pub fn spawn_rampart_ring(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     mats: &ArchitectureMaterials,
@@ -207,7 +207,7 @@ fn spawn_rampart_ring(
     }
 }
 
-fn spawn_gatehouse(
+pub fn spawn_gatehouse(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     mats: &ArchitectureMaterials,
@@ -231,14 +231,15 @@ fn spawn_gatehouse(
     // Two flanking gate bastion towers (asymmetric heights on Upper NE Gate!)
     for (side, h) in [(-1.0_f32, gate.left_height_m), (1.0_f32, gate.right_height_m)] {
         let cx = side * (half_pass + tower_w * 0.5);
-        let stone_h = 2.1_f32;
+        // Wide battered glacial earth-and-cobble glacis skirt (1.15 m above ground) under notched timber cribs
+        let stone_h = 1.15_f32;
         stone.add_frustum_box(
             Vec3::new(cx, sink, 0.0),
-            tower_w + 0.9,
-            tower_d + 0.9,
+            tower_w + 2.2,
+            tower_d + 2.2,
             Vec3::new(cx, stone_h, 0.0),
-            tower_w + 0.35,
-            tower_d + 0.35,
+            tower_w + 0.30,
+            tower_d + 0.30,
             1.6,
         );
         // Notched log tower shaft

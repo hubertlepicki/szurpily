@@ -60,16 +60,27 @@ pub fn is_in_1270_clearing(point: MapPoint) -> bool {
     if ellipse(point, marks.noble_zagroda, 64.0, 56.0) <= 1.0 {
         return true;
     }
-    // Cleared arable fields (barley, rye, oats) southwest and west of Podgrodzie
-    if ellipse(point, MapPoint::new(-240.0, -140.0), 115.0, 88.0) <= 1.0 {
+    // Cleared arable fields (barley, wheat, rye, oats) southwest, west, south of Podgrodzie,
+    // plus the sunlit western hillside across Lake Kluczysko
+    if ellipse(point, MapPoint::new(-235.0, -135.0), 115.0, 96.0) <= 1.0 {
         return true;
     }
-    // Site 3b eastern multi-homestead settlement around glacial kettle pond
-    if ellipse(point, MapPoint::new(165.0, 225.0), 86.0, 74.0) <= 1.0 {
+    if ellipse(point, MapPoint::new(-142.0, -182.0), 86.0, 62.0) <= 1.0 {
         return true;
     }
-    // Site 12 eastern stone-earth rampart corridor between Szurpiły and Jegłówek
-    if ellipse(point, marks.site_12_rampart, 42.0, 75.0) <= 1.0 {
+    if ellipse(point, MapPoint::new(-252.0, 178.0), 68.0, 62.0) <= 1.0 {
+        return true;
+    }
+    // Site 3b eastern multi-homestead settlement around glacial kettle pond & lower arable slope
+    if ellipse(point, MapPoint::new(178.0, 222.0), 92.0, 88.0) <= 1.0 {
+        return true;
+    }
+    // Site 12 eastern stone-earth rampart corridor from Lake Szurpiły to Lake Jegłówek
+    if ellipse(point, MapPoint::new(252.0, 255.0), 42.0, 150.0) <= 1.0 {
+        return true;
+    }
+    // Lake Jegłówek western promontory & island watchtowers kept cleared
+    if point.distance_to(MapPoint::new(4.0, 410.0)) < 22.0 {
         return true;
     }
     // Przekop canal, bridgehead, and boardwalk corridor from Targowisko to Lower South Gate

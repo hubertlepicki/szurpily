@@ -6,4 +6,5 @@ pub mod coordinates;
 pub mod forest;
 pub mod hillfort;
 pub mod presets;
+pub mod settlement;
 pub mod terrain;
