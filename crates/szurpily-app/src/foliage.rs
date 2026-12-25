@@ -151,10 +151,9 @@ pub fn spawn_baltic_foliage(
     }
 
     // Spawn CC0 Poly Haven photoscanned boulders, stumps, deadwood, and woodland ferns
+    // (skip coast_rocks_01 which is 680k tris and would overload AMD Vega iGPU shadow cascades)
     let boulder_scene: Handle<WorldAsset> =
         asset_server.load("cc0/models/boulder_01/boulder_01.gltf#Scene0");
-    let coast_rock_scene: Handle<WorldAsset> =
-        asset_server.load("cc0/models/coast_rocks_01/coast_rocks_01.gltf#Scene0");
     let stump_scene: Handle<WorldAsset> =
         asset_server.load("cc0/models/tree_stump_01/tree_stump_01.gltf#Scene0");
     let deadwood_scene: Handle<WorldAsset> =
@@ -164,8 +163,7 @@ pub fn spawn_baltic_foliage(
 
     for boulder in generate_glacial_boulders(sampler) {
         let (scene_handle, base_scale, sink) = match boulder.kind {
-            0 => (boulder_scene.clone(), boulder.scale * 0.72, 0.22 * boulder.scale),
-            1 => (coast_rock_scene.clone(), boulder.scale * 0.20, 0.16 * boulder.scale),
+            0 | 1 => (boulder_scene.clone(), boulder.scale * 0.68, 0.22 * boulder.scale),
             2 => (stump_scene.clone(), boulder.scale * 0.75, 0.14 * boulder.scale),
             _ => (deadwood_scene.clone(), boulder.scale * 0.45, 0.12 * boulder.scale),
         };
@@ -373,6 +371,7 @@ impl MeshBuilder {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
         mesh.insert_indices(Indices::U32(self.indices));
+        let _ = mesh.generate_tangents();
         mesh
     }
 }

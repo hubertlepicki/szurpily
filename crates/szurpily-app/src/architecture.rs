@@ -94,7 +94,7 @@ impl ArchitectureMaterials {
             materials,
             "meadow_grass",
             Vec2::new(1.5, 1.5),
-            Color::srgb(0.46, 0.56, 0.28),
+            Color::srgb(0.60, 0.66, 0.32),
         );
         if let Some(mut m) = materials.get_mut(&earth_terrace) {
             m.reflectance = 0.08;
@@ -292,22 +292,21 @@ pub fn spawn_log_dwelling(
     let wall_h = spec.wall_height_m;
     let ridge_h = spec.ridge_height_m;
 
-    // 1. Gentle turf-covered earthen terrace berm + LOW dry-laid glacial fieldstone sill (podwalina)
+    // 1. Organic rounded earthen-turf mound terrace + LOW dry-laid glacial fieldstone sill (podwalina)
     //    and protruding corner boulders (kamienie węgłowe) — matching Engel's 13th-c. Szurpiły excavations.
     let plinth_bottom = seat.footing_bottom_y - seat.floor_y;
     let stone_course_bottom = -0.34_f32;
     if plinth_bottom < stone_course_bottom - 0.05 {
         let drop = (stone_course_bottom - plinth_bottom).max(0.2);
-        let flare = (drop * 1.45).clamp(1.2, 3.4);
-        earth.add_frustum_box(
-            Vec3::new(0.0, plinth_bottom - 0.12, 0.0),
-            w + 0.8 + flare,
-            d + 0.8 + flare,
-            Vec3::new(0.0, stone_course_bottom + 0.06, 0.0),
-            w + 0.58,
-            d + 0.58,
-            2.2,
-        );
+        let top_r = (w.max(d) * 0.58) + 0.35;
+        let bot_r = top_r + (drop * 1.45).clamp(1.1, 2.8);
+        let profile = [
+            (bot_r, plinth_bottom - 0.14),
+            (top_r + (bot_r - top_r) * 0.42, (plinth_bottom + stone_course_bottom) * 0.5),
+            (top_r, stone_course_bottom + 0.04),
+            (0.05, stone_course_bottom + 0.04),
+        ];
+        earth.add_lathe(Vec3::ZERO, &profile, 12, 2.4);
     }
     stone.add_frustum_box(
         Vec3::new(0.0, stone_course_bottom - 0.06, 0.0),

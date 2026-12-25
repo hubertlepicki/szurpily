@@ -337,6 +337,7 @@ impl MetricMeshBuilder {
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
         mesh.insert_indices(Indices::U32(self.indices));
+        let _ = mesh.generate_tangents();
         mesh
     }
 }
