@@ -17,6 +17,7 @@ interface Circle {
   x: number
   z: number
   radius: number
+  active: () => boolean
 }
 
 interface Box {
@@ -25,6 +26,7 @@ interface Box {
   halfW: number
   halfD: number
   rotY: number
+  active: () => boolean
 }
 
 interface Wall {
@@ -33,7 +35,10 @@ interface Wall {
   x2: number
   z2: number
   halfThickness: number
+  active: () => boolean
 }
+
+const always = () => true
 
 type WalkableSurface = (x: number, z: number) => number | null
 
@@ -52,16 +57,16 @@ export class CollisionSystem {
   private readonly walls: Wall[] = []
   private readonly decks: WalkableSurface[] = []
 
-  addCircle(x: number, z: number, radius: number) {
-    this.circles.push({ x, z, radius })
+  addCircle(x: number, z: number, radius: number, active: () => boolean = always) {
+    this.circles.push({ x, z, radius, active })
   }
 
-  addBox(cx: number, cz: number, halfW: number, halfD: number, rotY = 0) {
-    this.boxes.push({ cx, cz, halfW, halfD, rotY })
+  addBox(cx: number, cz: number, halfW: number, halfD: number, rotY = 0, active: () => boolean = always) {
+    this.boxes.push({ cx, cz, halfW, halfD, rotY, active })
   }
 
-  addWall(x1: number, z1: number, x2: number, z2: number, halfThickness: number) {
-    this.walls.push({ x1, z1, x2, z2, halfThickness })
+  addWall(x1: number, z1: number, x2: number, z2: number, halfThickness: number, active: () => boolean = always) {
+    this.walls.push({ x1, z1, x2, z2, halfThickness, active })
   }
 
   addWalkableSurface(fn: WalkableSurface) {
@@ -205,12 +210,17 @@ export class CollisionSystem {
 
   private penetrations(x: number, z: number, radius: number) {
     const pushes: Push[] = []
-    for (const circle of this.circles) pushes.push(...pushFromPoint(x, z, circle.x, circle.z, radius + circle.radius))
+    for (const circle of this.circles) {
+      if (!circle.active()) continue
+      pushes.push(...pushFromPoint(x, z, circle.x, circle.z, radius + circle.radius))
+    }
     for (const wall of this.walls) {
+      if (!wall.active()) continue
       const nearest = closestOnSegment(x, z, wall.x1, wall.z1, wall.x2, wall.z2)
       pushes.push(...pushFromPoint(x, z, nearest.x, nearest.z, radius + wall.halfThickness))
     }
     for (const box of this.boxes) {
+      if (!box.active()) continue
       const push = pushFromBox(x, z, radius, box)
       if (push) pushes.push(push)
     }

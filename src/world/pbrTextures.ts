@@ -68,6 +68,24 @@ export function createTerrainTextureLibrary(size = 512): TerrainTextureLibrary {
   }
 }
 
+export interface SettlementTextureLibrary {
+  logWall: SurfaceMaps
+  thatch: SurfaceMaps
+  shinglePlank: SurfaceMaps
+  fieldstone: SurfaceMaps
+  linen: SurfaceMaps
+}
+
+export function createSettlementTextureLibrary(size = 256): SettlementTextureLibrary {
+  return {
+    logWall: createSurfaceMaps("log-wall", size),
+    thatch: createSurfaceMaps("thatch", size),
+    shinglePlank: createSurfaceMaps("shingle-plank", size),
+    fieldstone: createSurfaceMaps("fieldstone", size),
+    linen: createSurfaceMaps("linen", size),
+  }
+}
+
 registerSurface({
   id: "meadow",
   paint(surface, random) {
@@ -135,6 +153,98 @@ registerSurface({
     for (let i = 0; i < surface.size * 0.28; i++) {
       const pebble: RGB = random() > 0.6 ? [112, 96, 82] : [86, 70, 56]
       surface.disc(random() * surface.size, random() * surface.size, 0.8 + random() * 2.2, pebble, 0.64, 0.68, 0.85)
+    }
+  },
+})
+
+registerSurface({
+  id: "log-wall",
+  paint(surface, random) {
+    surface.fill([110, 88, 62], 0.55, 0.78)
+    const courses = 11
+    const pitch = surface.size / courses
+    for (let course = 0; course < courses; course++) {
+      const y = course * pitch + pitch * 0.5
+      const tone = random()
+      const log: RGB = tone > 0.55 ? [110, 88, 62] : [92, 73, 52]
+      surface.stroke(surface.size / 2, y, surface.size * 1.05, 0, pitch * 0.34, log, 0.72, 0.62)
+      surface.stroke(surface.size / 2, y + pitch * 0.42, surface.size * 1.05, 0, pitch * 0.1, [184, 170, 142], 0.28, 0.92)
+      surface.stroke(surface.size / 2, y + pitch * 0.46, surface.size * 1.05, 0, pitch * 0.04, [58, 48, 36], 0.18, 0.95)
+      for (let knot = 0; knot < 3; knot++) {
+        surface.disc(random() * surface.size, y + (random() - 0.5) * pitch * 0.3, 1.4 + random() * 2.2, [78, 54, 34], 0.8, 0.55, 0.8)
+      }
+    }
+  },
+})
+
+registerSurface({
+  id: "thatch",
+  paint(surface, random) {
+    surface.fill([164, 148, 106], 0.5, 0.92)
+    surface.shade(36, 0.28, [123, 110, 76], 0.06, 0.02)
+    const strands = Math.round(surface.size * 0.55)
+    for (let i = 0; i < strands; i++) {
+      const x = (i / strands) * surface.size
+      const reed: RGB = random() > 0.55 ? [191, 178, 138] : [123, 110, 76]
+      surface.stroke(x, surface.size / 2, surface.size * 1.05, Math.PI / 2 + (random() - 0.5) * 0.08, 0.7, reed, 0.74, 0.9)
+    }
+    for (let course = 8; course < surface.size; course += 18) {
+      surface.stroke(surface.size / 2, course, surface.size, 0, 1.1, [123, 110, 76], 0.34, 0.82)
+    }
+  },
+})
+
+registerSurface({
+  id: "shingle-plank",
+  paint(surface, random) {
+    surface.fill([124, 108, 86], 0.48, 0.74)
+    const courses = 8
+    const pitch = surface.size / courses
+    for (let course = 0; course < courses; course++) {
+      const y = course * pitch
+      const offset = course % 2 === 0 ? 0 : pitch * 0.7
+      for (let x = -pitch; x < surface.size + pitch; x += pitch * 1.4) {
+        const plank: RGB = random() > 0.5 ? [124, 108, 86] : [102, 88, 69]
+        surface.stroke(x + offset, y + pitch * 0.45, pitch * 1.15, Math.PI / 2, pitch * 0.55, plank, 0.7, 0.58)
+        surface.stroke(x + offset + pitch * 0.62, y + pitch * 0.45, pitch * 1.15, Math.PI / 2, 0.8, [48, 34, 24], 0.22, 0.86)
+      }
+    }
+  },
+})
+
+registerSurface({
+  id: "fieldstone",
+  paint(surface, random) {
+    surface.fill([92, 88, 80], 0.4, 0.7)
+    surface.shade(24, 0.3, [74, 70, 64], 0.06, 0.04)
+    for (let i = 0; i < surface.size * 0.22; i++) {
+      const x = random() * surface.size
+      const y = random() * surface.size
+      const radius = 6 + random() * 16
+      const stone: RGB = random() > 0.6 ? [128, 122, 112] : random() > 0.3 ? [78, 76, 72] : [150, 142, 130]
+      surface.disc(x, y, radius, stone, 0.78, 0.48, 0.94)
+      surface.disc(x - radius * 0.22, y - radius * 0.28, radius * 0.35, [176, 170, 160], 0.9, 0.36, 0.4)
+      surface.stroke(x, y + radius * 0.8, radius * 1.6, random() * Math.PI, 1.3, [58, 54, 48], 0.24, 0.8)
+    }
+  },
+})
+
+registerSurface({
+  id: "linen",
+  paint(surface, random) {
+    surface.fill([214, 198, 170], 0.5, 0.82)
+    const warp = 18
+    for (let i = 0; i < warp; i++) {
+      const x = (i + 0.5) * surface.size / warp
+      surface.stroke(x, surface.size / 2, surface.size, Math.PI / 2, 1.15, [186, 166, 136], 0.62, 0.74)
+    }
+    const weft = 18
+    for (let i = 0; i < weft; i++) {
+      const y = (i + 0.5) * surface.size / weft
+      surface.stroke(surface.size / 2, y, surface.size, 0, 1.15, [228, 214, 188], 0.66, 0.7)
+    }
+    for (let i = 0; i < surface.size * 0.08; i++) {
+      surface.disc(random() * surface.size, random() * surface.size, 0.8, [160, 140, 112], 0.4, 0.9, 0.35)
     }
   },
 })
