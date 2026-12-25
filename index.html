@@ -18,6 +18,23 @@
         <label>View <select id="preset" aria-label="Scene preset"></select></label>
       </header>
       <p id="eraBadge" hidden>2026</p>
+      <div id="exploreHud" hidden>
+        <p id="zoneBadge" aria-live="polite">Targowisko Market</p>
+        <div id="compass" aria-hidden="true">
+          <div id="compassTrack"></div>
+          <i id="compassCenter"></i>
+        </div>
+        <aside id="historyDrawer" hidden>
+          <p id="historyEra"></p>
+          <h2 id="historyTitle"></h2>
+          <p id="historySummary"></p>
+          <p id="historySource"></p>
+        </aside>
+        <div id="exploreBar">
+          <p>WASD Move · Shift Sprint · Click/Drag Look · E Talk · H History · M Aerial 2026↔1270</p>
+          <button id="historyToggle" type="button" aria-expanded="false">History (H)</button>
+        </div>
+      </div>
       <div id="aerialTools">
         <button id="aerialToggle" type="button" aria-pressed="false">Aerial 2026↔1270 (M)</button>
         <label id="eraSliderLabel">Era
@@ -33,7 +50,7 @@
       <div id="mapLabels" aria-hidden="true"></div>
       <div id="status" role="status">Loading terrain…</div>
       <footer>
-        <span>Drag to orbit · Scroll or pinch to zoom</span>
+        <span id="viewHint">Drag to orbit · Scroll or pinch to zoom</span>
         <span>LiDAR &amp; orthophoto · GUGiK</span>
       </footer>
     </main>

@@ -3,6 +3,9 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera"
 import { Engine } from "@babylonjs/core/Engines/engine"
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector"
 import { Scene } from "@babylonjs/core/scene"
+import { CollisionSystem } from "./player/collisionSystem"
+import { createExplorationController, type ExplorationController } from "./player/explorationController"
+import { createExplorationHud } from "./ui/hud"
 import { createAtmosphere } from "./world/atmosphereBuilder"
 import { createForest } from "./world/forestBuilder"
 import { createMorphController, type SzurpilyMorph } from "./world/morphController"
@@ -31,6 +34,14 @@ const eraBlend = {
   hillfort: 1,
 } as const
 
+const groundViews = {
+  market: { x: -104, z: -13, lookAt: landmarks.summit, pitch: -0.04 },
+  dialogue: { x: -104, z: -13, lookAt: landmarks.canalCrossing, pitch: 0.04 },
+  podgrodzie: { x: -127, z: -78, lookAt: { x: -47, z: 2 }, pitch: -0.02 },
+  bridge: { x: -56, z: 76, lookAt: landmarks.summit, pitch: -0.1 },
+  hillfort: { x: 23, z: 230, lookAt: { x: 108, z: 32 }, pitch: 0.16 },
+} as const
+
 type Preset = keyof typeof presets
 declare global {
   interface Window {
@@ -44,8 +55,14 @@ declare global {
       mode: ControllerMode
       lakesCount: number
       treeCount: number
+      player: { x: number, y: number, z: number, yaw: number, zoneId: string, zoneName: string }
+      historyOpen: boolean
     }
   }
+}
+
+function yawToward(from: Point, to: Point) {
+  return Math.atan2(to.x - from.x, to.z - from.z)
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>("#renderCanvas")!
@@ -67,7 +84,7 @@ async function fetchTerrain(file: string) {
   return response
 }
 
-function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSampler, morphProgress: () => number) {
+function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSampler, morphProgress: () => number, exploring: () => boolean) {
   const container = document.querySelector<HTMLElement>("#mapLabels")!
   const markers: [string, Point][] = [["Góra Zamkowa", landmarks.summit], ["Targowisko", landmarks.market]]
   const labels = markers.map(([title, { x, z }]) => {
@@ -84,7 +101,7 @@ function addMapLabels(scene: Scene, camera: ArcRotateCamera, sampler: TerrainSam
     for (const label of labels) {
       label.anchor.y = sampler.getMorphedElevationAt(label.x, label.z, progress) + 1
       const p = Vector3.Project(label.anchor, identity, scene.getTransformMatrix(), viewport)
-      label.node.hidden = p.z < 0 || p.z > 1 || camera.beta > 1.15
+      label.node.hidden = exploring() || p.z < 0 || p.z > 1 || camera.beta > 1.15
       label.node.style.transform = `translate(${p.x}px, ${p.y}px) translateY(-50%)`
     }
   })
@@ -113,7 +130,19 @@ async function start() {
     camera.attachControl(canvas, true)
     if (preset === "modern") camera.fov = 1.28
 
-    const atmosphere = createAtmosphere(scene, camera, engine)
+    const stand = groundViews[preset as keyof typeof groundViews]
+    const spawn = stand ?? { x: landmarks.market.x, z: landmarks.market.z, lookAt: landmarks.summit, pitch: -0.04 }
+    let morphRef: SzurpilyMorph | undefined
+    const collision = new CollisionSystem()
+    const exploration: ExplorationController = createExplorationController({
+      scene,
+      canvas,
+      sampler,
+      collision,
+      morphProgress: () => morphRef?.progress ?? morphProgress,
+      initial: { x: spawn.x, z: spawn.z, yaw: yawToward(spawn, spawn.lookAt), pitch: spawn.pitch },
+    })
+    const atmosphere = createAtmosphere(scene, [camera, exploration.camera], engine)
     const terrainView = await createTerrain(scene, sampler, atmosphere.shadows)
     const forest = createForest(scene, sampler, atmosphere.shadows)
     const followCamera = preset === "modern" || preset === "morph"
@@ -127,11 +156,31 @@ async function start() {
       initial: initialMorphSnapshot(morphProgress),
       followCamera,
     })
+    morphRef = morph
+    let keepPose = stand !== undefined
     const eraBadge = document.querySelector<HTMLElement>("#eraBadge")!
     const introCard = document.querySelector<HTMLElement>("#introCard")!
     const aerialToggle = document.querySelector<HTMLButtonElement>("#aerialToggle")!
     const eraSliderLabel = document.querySelector<HTMLElement>("#eraSliderLabel")!
     const eraSlider = document.querySelector<HTMLInputElement>("#eraSlider")!
+    const footer = document.querySelector<HTMLElement>("footer")!
+    const hud = createExplorationHud(sampler)
+    const marketYaw = yawToward(landmarks.market, landmarks.summit)
+    const syncView = () => {
+      const exploring = morph.mode === "exploring"
+      if (exploring && !keepPose) {
+        exploration.setPose(landmarks.market.x, landmarks.market.z, marketYaw, -0.04)
+        keepPose = true
+      }
+      exploration.setEnabled(exploring)
+      if (!exploring && document.pointerLockElement === canvas) document.exitPointerLock()
+      scene.activeCamera = exploring ? exploration.camera : camera
+      camera.detachControl()
+      if (!exploring && morph.mode !== "morphing") camera.attachControl(canvas, true)
+      hud.setVisible(exploring)
+      footer.hidden = exploring
+      publish()
+    }
     const publish = () => {
       eraBadge.hidden = false
       eraBadge.textContent = formatEraYear(morph.year)
@@ -140,6 +189,8 @@ async function start() {
       aerialToggle.setAttribute("aria-pressed", String(aerial))
       if (document.activeElement !== eraSlider) eraSlider.value = String(morph.progress)
       introCard.hidden = preset !== "modern" || morph.cinematicMode !== "aerial_2026"
+      const pose = exploration.getPose()
+      const zone = sampler.getZoneAt(pose.x, pose.z)
       window.__SZURPILY_DEBUG__ = {
         scene: preset,
         sampler: sampler.stats,
@@ -148,6 +199,8 @@ async function start() {
         mode: morph.mode,
         lakesCount: terrainView.lakesCount,
         treeCount: forest.treeCount,
+        player: { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, zoneId: zone.id, zoneName: zone.name },
+        historyOpen: hud.isHistoryOpen(),
       }
     }
     document.querySelector<HTMLButtonElement>("#rewindButton")!.addEventListener("click", () => morph.startMorphTo1270())
@@ -160,11 +213,17 @@ async function start() {
       event.preventDefault()
       morph.toggleAerial()
     })
-    morph.onMorphProgress(publish)
-    publish()
+    morph.onMorphProgress(syncView)
+    syncView()
     window.__SZURPILY_MORPH__ = morph
     if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
-    if (preset === "modern") addMapLabels(scene, camera, sampler, () => morph.progress)
+    if (preset === "modern") addMapLabels(scene, camera, sampler, () => morph.progress, () => morph.mode === "exploring")
+    scene.onBeforeRenderObservable.add(() => {
+      const dt = engine.getDeltaTime() / 1000
+      exploration.update(Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0)
+      hud.update(exploration.getPose())
+      publish()
+    })
     await scene.whenReadyAsync()
     scene.onAfterRenderObservable.addOnce(() => {
       status.hidden = true
