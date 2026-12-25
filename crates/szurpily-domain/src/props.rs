@@ -100,10 +100,11 @@ pub fn resolve_prop_asset(assets_dir: &Path, kind: PropKind) -> PropAssetSource 
     }
 }
 
-/// Returns the walkable surface elevation (terrain or arched oak canal bridge deck) at `point`.
+/// Returns the walkable surface elevation (terrain, arched oak canal bridge deck, or fishing pier deck) at `point`.
 pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
-    let ground_y = sampler.world_y(point);
-    // Fast bounding check around the przekop bridge corridor before computing bridge deck arch
+    let mut surface_y = sampler.world_y(point);
+
+    // Check arched oak canal bridge deck
     let a = MapPoint::new(-54.0, 78.0);
     let b = MapPoint::new(-24.0, 113.0);
     let ab_e = b.east_m - a.east_m;
@@ -112,15 +113,39 @@ pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
     let t = ((point.east_m - a.east_m) * ab_e + (point.north_m - a.north_m) * ab_n) / len_sq;
     if (-0.02..=1.02).contains(&t) {
         let proj = MapPoint::new(a.east_m + ab_e * t, a.north_m + ab_n * t);
-        let lateral = point.distance_to(proj);
-        // Matches rendered bridge plank deck half-width (4.4 m / 2 = 2.2 m)
-        if lateral <= 2.25 {
+        if point.distance_to(proj) <= 2.25 {
             let hillfort = plan_hillfort();
             let deck_y = bridge_deck_world_y(&hillfort, sampler, t.clamp(0.0, 1.0));
-            return ground_y.max(deck_y);
+            surface_y = surface_y.max(deck_y);
         }
     }
-    ground_y
+
+    // Check waterfront fishing piers & Lake Kluczysko boat jetty
+    let pier_spans: &[(MapPoint, MapPoint, f32, f32)] = &[
+        (MapPoint::new(-115.0, 29.0), MapPoint::new(-129.0, 47.0), 1.4, 3.93),
+        (MapPoint::new(-133.5, 43.5), MapPoint::new(-124.5, 50.5), 1.5, 3.93),
+        (MapPoint::new(-22.0, -26.0), MapPoint::new(-2.0, -26.0), 1.4, 0.64),
+        (MapPoint::new(-2.0, -31.5), MapPoint::new(-2.0, -20.5), 1.4, 0.64),
+        (MapPoint::new(144.0, 123.5), MapPoint::new(144.0, 105.5), 1.35, 0.64),
+        (MapPoint::new(139.0, 105.5), MapPoint::new(149.0, 105.5), 1.35, 0.64),
+    ];
+    for &(pa, pb, half_w, end_deck_y) in pier_spans {
+        let de = pb.east_m - pa.east_m;
+        let dn = pb.north_m - pa.north_m;
+        let l2 = de * de + dn * dn;
+        let pt_t = ((point.east_m - pa.east_m) * de + (point.north_m - pa.north_m) * dn) / l2;
+        if (-0.03..=1.03).contains(&pt_t) {
+            let proj = MapPoint::new(pa.east_m + de * pt_t, pa.north_m + dn * pt_t);
+            if point.distance_to(proj) <= half_w {
+                let start_y = (sampler.world_y(pa) + 0.20).max(end_deck_y);
+                let frac = pt_t.clamp(0.0, 1.0);
+                let deck_y = start_y + (end_deck_y - start_y) * frac;
+                surface_y = surface_y.max(deck_y + 0.10);
+            }
+        }
+    }
+
+    surface_y
 }
 
 /// Identifies the historical 1270 Szurpiły district or landscape zone at `point`.

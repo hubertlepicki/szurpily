@@ -141,6 +141,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
                 Ok(vec![(skeleton_preset(), output_path.clone())])
             } else if preset_id == "arch-showcase" {
                 Ok(vec![(arch_showcase_preset(), output_path.clone())])
+            } else if preset_id == "waterfront-pier" {
+                Ok(vec![(waterfront_pier_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -164,6 +166,19 @@ pub fn skeleton_preset() -> CameraPreset {
         target_map: szurpily_domain::coordinates::MapPoint::new(0.0, 0.0),
         target_height_above_datum_m: 2.0,
         fov_degrees: 52.0,
+    }
+}
+
+pub fn waterfront_pier_preset() -> CameraPreset {
+    CameraPreset {
+        id: "waterfront-pier",
+        filename: "waterfront-pier.png",
+        label: "Lake Szurpiły East Fishing Pier & Net Racks",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(-32.0, -40.0),
+        eye_height_above_datum_m: 6.2,
+        target_map: szurpily_domain::coordinates::MapPoint::new(-6.0, -24.0),
+        target_height_above_datum_m: 1.5,
+        fov_degrees: 54.0,
     }
 }
 

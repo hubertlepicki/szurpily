@@ -9,3 +9,4 @@ pub mod presets;
 pub mod props;
 pub mod settlement;
 pub mod terrain;
+pub mod waterfront;

@@ -306,7 +306,7 @@ fn smoke_position(origin: Vec3, frac: f32, max_rise: f32) -> Vec3 {
     origin + Vec3::new(frac * 2.1 + sway, frac * max_rise, -frac * 0.8 + sway * 0.5)
 }
 
-fn build_soft_smoke_wisp_image() -> Image {
+pub fn build_soft_smoke_wisp_image() -> Image {
     let size = 64usize;
     let mut data = vec![0u8; size * size * 4];
     for y in 0..size {
@@ -341,7 +341,7 @@ fn build_soft_smoke_wisp_image() -> Image {
     )
 }
 
-fn build_crossed_smoke_card_mesh() -> Mesh {
+pub fn build_crossed_smoke_card_mesh() -> Mesh {
     let mut mesh = Mesh::new(
         bevy::mesh::PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -397,7 +397,7 @@ fn build_medieval_oak_barrel_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>,
     (meshes.add(staves.build()), meshes.add(hoops.build()))
 }
 
-fn build_dugout_canoe_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Handle<Mesh>) {
+pub fn build_dugout_canoe_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Handle<Mesh>) {
     let mut hull = MetricMeshBuilder::new();
     let mut trim = MetricMeshBuilder::new();
 
