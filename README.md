@@ -1,48 +1,28 @@
-# Szurpiły · 1270 AD
+# Szurpiły · 1270 AD (v2 — Rust + Bevy Vulkan)
 
-Interactive Babylon.js walkthrough of the Yotvingian settlement complex at Szurpiły. The view opens on the modern Suwałki Landscape Park, then morphs the same LiDAR ground into the fortified landscape of 1270: Targowisko market, Podgrodzie homesteads, the canal bridge, and the Góra Zamkowa hillfort.
+Archaeologically grounded 3D reconstruction of the Yotvingian (*Jaćwingowie*) hillfort and settlement complex at **Szurpiły** (Suwałki Landscape Park, NE Poland) around **1270 AD** (Marcin Engel's Phase I), built in Rust + Bevy 0.20 on Vulkan.
 
-## Historical and GIS sources
+*(The earlier Babylon.js browser prototype is archived under git tag `v1-babylon-demo`.)*
 
-- `chatgpt_story1.md` — narrative brief for the 1270 peak and the people in the market, suburb, and hillfort.
-- Marcin Engel, *Jaćwieskie ośrodki grodowe* — hillfort centres, ramparts, and the suburb layout used for the settlement plan.
-- Tomasz Żebrowski’s visualizations — massing and timber character of the houses, bridge, and ramparts.
-- Polish Geoportal, GUGiK — 1 m LiDAR DTM and orthophoto, cropped into the runtime heightmap and 2026 ground texture under `public/terrain/`.
+## Workspace Layout
 
-## Controls
+- `crates/szurpily-domain` — Pure Rust library for metric `EPSG:2180` coordinates, terrain sampling, water basins, fortifications, and settlement layout rules.
+- `crates/szurpily-app` — Bevy 0.20 Vulkan renderer, interactive walk/free-fly explorer, and headless Vulkan screenshot CLI.
+- `references/` & `chatgpt_story1.md` — Authoritative Polish Geoportal (GUGiK) LiDAR GIS references, Marcin Engel / Tomasz Żebrowski / Cezary Sobczak plates, and historical synthesis.
 
-| Input | Action |
-| --- | --- |
-| WASD or arrow keys | Walk |
-| Shift | Sprint |
-| Click and drag | Look |
-| E | Talk to a nearby person |
-| 1, 2, 3 | Choose a dialogue reply |
-| Esc | Close dialogue |
-| H | Historical notes for the current zone |
-| M | Aerial view and the 2026↔1270 era slider |
-| V | Mute or restore the procedural soundscape |
-
-The bottom bar repeats these shortcuts. Sound is synthesized in the browser (wind, birds, market, smithy, hearth). It starts after the first click or key press.
-
-## Local development
+## Commands
 
 ```bash
-npm install
-npm run dev
-npm test
-npm run build
-npm run qa:screenshots
+# Run domain and CLI unit tests
+cargo test --workspace
+
+# Strict lint check
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Interactive Vulkan launch (WASD move, Shift sprint, click-drag look, F toggle walk/fly, 1-9/0 camera presets)
+cargo run -p szurpily-app
+
+# Headless Vulkan screenshot capture (single preset or all 10 canonical viewpoints)
+cargo run -p szurpily-app -- --capture-preset skeleton --out qa_output/skeleton.png
+cargo run -p szurpily-app -- --capture-all --out-dir qa_output
 ```
-
-`npm run dev` serves the Vite app. `npm test` runs the Vitest suite. `npm run build` typechecks and writes `dist/`. `npm run qa:screenshots` previews that build and writes seven 1280×720 frames to `artifacts/screenshots/`:
-
-1. `01-modern-birdseye.png` — modern park
-2. `02-mid-morph.png` — era halfway
-3. `03-targowisko-market.png` — market
-4. `04-npc-dialogue.png` — dialogue
-5. `05-podgrodzie-homesteads.png` — homesteads
-6. `06-bridge-and-approach.png` — canal bridge
-7. `07-hillfort-ramparts-soldiers.png` — hillfort
-
-A single scene still works: `node scripts/capture-screenshots.mjs market`. Each capture fails the run if the page logs a console error, a page error, or a WebGL error.

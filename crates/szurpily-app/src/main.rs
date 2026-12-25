@@ -1,0 +1,109 @@
+#![deny(warnings)]
+
+mod camera;
+mod cli;
+mod headless;
+mod scene;
+
+use std::{process::ExitCode, time::Duration};
+
+use bevy::{
+    app::ScheduleRunnerPlugin,
+    prelude::*,
+    window::{ExitCondition, WindowResolution},
+    winit::WinitPlugin,
+};
+use szurpily_domain::presets::{canonical_presets, find_preset};
+
+use crate::{
+    camera::{explorer_camera_control, spawn_camera_components},
+    cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
+    headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
+    scene::setup_walking_skeleton_scene,
+};
+
+fn main() -> ExitCode {
+    let config = match parse_args(std::env::args()) {
+        Ok(cfg) => cfg,
+        Err(err) => {
+            eprintln!("Argument error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    match run_app(config) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Fatal error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_app(config: AppConfig) -> Result<(), String> {
+    match &config.mode {
+        RunMode::Interactive { initial_preset } => {
+            let preset = match initial_preset {
+                Some(id) if id == "skeleton" => skeleton_preset(),
+                Some(id) => *find_preset(id)
+                    .ok_or_else(|| format!("unknown camera preset: {id}"))?,
+                None => canonical_presets()[0],
+            };
+
+            let mut app = App::new();
+            app.add_plugins(DefaultPlugins.set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: "Szurpiły · 1270 AD".to_string(),
+                    resolution: WindowResolution::new(config.width, config.height),
+                    ..default()
+                }),
+                ..default()
+            }))
+            .insert_resource(InitialInteractivePreset(preset))
+            .add_systems(
+                Startup,
+                (setup_walking_skeleton_scene, setup_interactive_camera),
+            )
+            .add_systems(Update, explorer_camera_control);
+
+            match app.run() {
+                AppExit::Success => Ok(()),
+                AppExit::Error(code) => Err(format!("application exited with code {code}")),
+            }
+        }
+        RunMode::CaptureSingle { .. } | RunMode::CaptureAll { .. } => {
+            let jobs = resolve_capture_jobs(&config.mode)?;
+            let mut app = App::new();
+            app.add_plugins(
+                DefaultPlugins
+                    .set(WindowPlugin {
+                        primary_window: None,
+                        exit_condition: ExitCondition::DontExit,
+                        ..default()
+                    })
+                    .disable::<WinitPlugin>(),
+            )
+            .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
+            .insert_resource(HeadlessCaptureState::new(jobs, config.width, config.height))
+            .add_systems(Startup, (setup_walking_skeleton_scene, setup_headless_camera))
+            .add_systems(Update, drive_headless_capture);
+
+            match app.run() {
+                AppExit::Success => Ok(()),
+                AppExit::Error(code) => Err(format!("headless capture failed with code {code}")),
+            }
+        }
+    }
+}
+
+#[derive(Resource)]
+struct InitialInteractivePreset(szurpily_domain::presets::CameraPreset);
+
+fn setup_interactive_camera(mut commands: Commands, preset: Res<InitialInteractivePreset>) {
+    commands.spawn((
+        Name::new("Interactive Explorer Camera"),
+        spawn_camera_components(&preset.0),
+    ));
+}
