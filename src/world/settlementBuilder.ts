@@ -35,6 +35,7 @@ interface Materials {
   log: PBRMaterial
   thatch: PBRMaterial
   shingle: PBRMaterial
+  deck: PBRMaterial
   stone: PBRMaterial
   earth: PBRMaterial
   linen: Record<string, PBRMaterial>
@@ -398,7 +399,7 @@ function buildBoardwalks(scene: Scene, root: TransformNode, sampler: SettlementS
       const z = span.az + dz * t
       const y = yStart + (yEnd - yStart) * t + 0.12
       const deck = Quaternion.RotationYawPitchRoll(yaw, -climb, 0)
-      const plank = box(scene, root, `board ${index}`, materials.shingle, span.width, 0.08, segLen + 0.25, x, y, z, null, false, true)
+      const plank = box(scene, root, `board ${index}`, materials.deck, span.width, 0.08, segLen + 0.25, x, y, z, null, false, true)
       plank.rotationQuaternion = deck
       if (i % 2 === 0) {
         const sleeper = box(scene, root, `sleeper ${index}`, materials.log, span.width + 0.4, 0.12, 0.22, x, y - 0.1, z, null, false, true)
@@ -639,6 +640,7 @@ function buildMaterials(scene: Scene): Materials {
   const log = textured(scene, "log wall", library.logWall, "#6e583e", 0.82, 0)
   const thatch = textured(scene, "thatch roof", library.thatch, "#a4946a", 0.94, 0)
   const shingle = textured(scene, "shingle plank", library.shinglePlank, "#7c6c56", 0.76, 0)
+  const deck = textured(scene, "boardwalk plank", library.shinglePlank, "#8e7b62", 0.74, 0)
   const stone = textured(scene, "fieldstone", library.fieldstone, "#c8c2b4", 0.86, 0)
   const earth = textured(scene, "embankment", library.fieldstone, "#8d6a45", 0.94, 0)
   const linenTex = uploadSet(scene, "linen", library.linen)
@@ -649,7 +651,7 @@ function buildMaterials(scene: Scene): Materials {
     indigo: tint(scene, "linen indigo", linenTex, "#3c4c78", 0.84),
   }
   return {
-    log, thatch, shingle, stone, earth, linen,
+    log, thatch, shingle, deck, stone, earth, linen,
     iron: flat(scene, "iron", "#2c2e32", 0.42, 0.82),
     dark: flat(scene, "charred", "#2a211c", 0.9, 0),
     ember: emissive(scene, "embers", "#ff4a1c"),

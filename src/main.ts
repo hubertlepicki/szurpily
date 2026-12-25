@@ -7,7 +7,10 @@ import { CollisionSystem } from "./player/collisionSystem"
 import { createExplorationController, type ExplorationController } from "./player/explorationController"
 import { createDialogueUi } from "./ui/dialogueUi"
 import { createExplorationHud } from "./ui/hud"
+import { createAmbientAudio } from "./world/ambientAudio"
 import { createAtmosphere } from "./world/atmosphereBuilder"
+import { createAtmosphereDetails } from "./world/atmosphereDetails"
+import { computeSoundscapeMix } from "./world/soundscapeMix"
 import { createForest } from "./world/forestBuilder"
 import { createMorphController, type SzurpilyMorph } from "./world/morphController"
 import { formatEraYear, initialMorphSnapshot, type ControllerMode } from "./world/morphState"
@@ -157,6 +160,8 @@ async function start() {
     const settlement = createSettlement(scene, sampler, atmosphere.shadows, collision)
     const hillfort = createHillfort(scene, sampler, atmosphere.shadows, collision)
     const npcs = createNpcSystem(scene, sampler, atmosphere.shadows, collision)
+    const details = createAtmosphereDetails(scene, sampler)
+    const audio = createAmbientAudio()
     const followCamera = preset === "modern" || preset === "morph"
     const morph = createMorphController({
       scene,
@@ -176,7 +181,11 @@ async function start() {
     const eraSliderLabel = document.querySelector<HTMLElement>("#eraSliderLabel")!
     const eraSlider = document.querySelector<HTMLInputElement>("#eraSlider")!
     const footer = document.querySelector<HTMLElement>("footer")!
-    const hud = createExplorationHud(sampler)
+    const hud = createExplorationHud(sampler, {
+      onToggleSound() {
+        return audio.toggleMute()
+      },
+    })
     const dialogue = createDialogueUi(exploration, npcs)
     let stageDanylo = preset === "dialogue"
     const marketYaw = yawToward(landmarks.market, landmarks.summit)
@@ -270,15 +279,23 @@ async function start() {
       event.preventDefault()
       morph.toggleAerial()
     })
+    window.addEventListener("keydown", (event) => {
+      if (event.code !== "KeyV" || event.repeat) return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
+      event.preventDefault()
+      hud.setSoundMuted(audio.toggleMute())
+    })
     morph.onMorphProgress((t) => {
       settlement.setMorphProgress(t)
       hillfort.setMorphProgress(t)
       npcs.setMorphProgress(t)
+      details.setMorphProgress(t)
       syncView()
     })
     settlement.setMorphProgress(morph.progress)
     hillfort.setMorphProgress(morph.progress)
     npcs.setMorphProgress(morph.progress)
+    details.setMorphProgress(morph.progress)
     syncView()
     window.__SZURPILY_MORPH__ = morph
     if (!followCamera) camera.setTarget(new Vector3(x, sampler.getMorphedElevationAt(x, z, morph.progress), z))
@@ -294,6 +311,9 @@ async function start() {
       const nearest = exploring ? npcs.findNearestInteractable(pose.x, pose.z, 5.2) : null
       dialogue.updateProximity(nearest, exploring)
       dialogue.updateAmbient(npcs.getNpcSnapshots(), pose.x, pose.z, exploring, step)
+      details.update(step)
+      const zoneNow = sampler.getZoneAt(pose.x, pose.z)
+      audio.update(computeSoundscapeMix(pose.x, pose.z, zoneNow.id, morph.progress, morph.mode, audio.isMuted()))
       publish()
     })
     await scene.whenReadyAsync()

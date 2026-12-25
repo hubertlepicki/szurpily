@@ -32,6 +32,7 @@ export interface SzurpilyHillfort {
 
 interface Materials {
   oak: PBRMaterial
+  deck: PBRMaterial
   stone: PBRMaterial
   thatch: PBRMaterial
   shingle: PBRMaterial
@@ -113,7 +114,7 @@ function buildBridge(scene: Scene, root: TransformNode, sampler: BridgeSampler, 
     const mid = lerp(at, next, 0.5)
     const span = Math.hypot(next.x - at.x, next.z - at.z)
     const deckPitch = -Math.atan2(nextDeck - deck, span)
-    const plank = box(scene, node, `deck ${bay}`, materials.oak, plan.bridgeWidth, 0.14, span + 0.14, mid.x, (deck + nextDeck) / 2, mid.z, shadows, true, true)
+    const plank = box(scene, node, `deck ${bay}`, materials.deck, plan.bridgeWidth, 0.14, span + 0.14, mid.x, (deck + nextDeck) / 2, mid.z, shadows, true, true)
     plank.rotation.y = yaw
     plank.rotation.x = deckPitch
     for (const sign of [-1, 1]) {
@@ -454,6 +455,7 @@ function buildMaterials(scene: Scene): Materials {
   const hillfort = createHillfortTextureLibrary()
   return {
     oak: textured(scene, "hillfort oak", settlement.logWall, oak, 0.84),
+    deck: textured(scene, "bridge deck", settlement.shinglePlank, "#8e7b62", 0.74),
     stone: textured(scene, "hillfort stone", settlement.fieldstone, stone, 0.9),
     thatch: textured(scene, "hillfort thatch", settlement.thatch, thatch, 0.94),
     shingle: textured(scene, "hillfort shingle", settlement.shinglePlank, oak, 0.8),
