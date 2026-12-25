@@ -10,6 +10,7 @@ mod headless;
 mod hillfort;
 mod hud;
 mod mesh_kit;
+mod npcs;
 mod props;
 mod scene;
 mod settlement;
@@ -41,6 +42,7 @@ use crate::{
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
     hillfort::spawn_hillfort_and_bridge,
     hud::{setup_explorer_hud, update_explorer_hud},
+    npcs::{animate_npcs_system, spawn_medieval_npcs},
     props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
     scene::setup_baltic_atmosphere_and_sun,
     settlement::spawn_full_1270_settlement,
@@ -118,6 +120,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_full_1270_settlement,
                         spawn_micro_props_and_smoke,
                         spawn_waterfront_fisheries,
+                        spawn_medieval_npcs,
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -133,6 +136,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_water_system,
                     animate_grass_wind_system,
                     animate_smoke_and_fire_system,
+                    animate_npcs_system,
                 ),
             );
 
@@ -177,6 +181,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_full_1270_settlement,
                         spawn_micro_props_and_smoke,
                         spawn_waterfront_fisheries,
+                        spawn_medieval_npcs,
                     )
                         .chain(),
                     setup_headless_camera,
@@ -190,6 +195,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     animate_water_system,
                     animate_grass_wind_system,
                     animate_smoke_and_fire_system,
+                    animate_npcs_system,
                 ),
             );
 

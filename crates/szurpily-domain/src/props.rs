@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::{
     architecture::BuildingKind,
     coordinates::{MapPoint, landmarks},
-    hillfort::{bridge_deck_world_y, plan_hillfort},
+    hillfort::{bridge_deck_world_y_between, plan_hillfort},
     settlement::SettlementPlan,
     terrain::{SITE_3B_POND_WATER_WORLD_Y, TerrainSampler},
 };
@@ -114,8 +114,7 @@ pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
     if (-0.02..=1.02).contains(&t) {
         let proj = MapPoint::new(a.east_m + ab_e * t, a.north_m + ab_n * t);
         if point.distance_to(proj) <= 2.25 {
-            let hillfort = plan_hillfort();
-            let deck_y = bridge_deck_world_y(&hillfort, sampler, t.clamp(0.0, 1.0));
+            let deck_y = bridge_deck_world_y_between(a, b, sampler, t.clamp(0.0, 1.0));
             surface_y = surface_y.max(deck_y);
         }
     }

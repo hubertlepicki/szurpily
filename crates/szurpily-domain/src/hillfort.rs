@@ -175,13 +175,21 @@ pub fn plan_hillfort() -> HillfortPlan {
 }
 
 pub fn bridge_deck_world_y(plan: &HillfortPlan, sampler: &TerrainSampler, t: f32) -> f32 {
+    bridge_deck_world_y_between(plan.bridge_south, plan.bridge_north, sampler, t)
+}
+
+pub fn bridge_deck_world_y_between(
+    bridge_south: MapPoint,
+    bridge_north: MapPoint,
+    sampler: &TerrainSampler,
+    t: f32,
+) -> f32 {
     let clamped = t.clamp(0.0, 1.0);
-    let south_y = sampler.world_y(plan.bridge_south) + 0.35;
-    let north_y = sampler.world_y(plan.bridge_north) + 0.35;
+    let south_y = sampler.world_y(bridge_south) + 0.35;
+    let north_y = sampler.world_y(bridge_north) + 0.35;
     let pt = MapPoint::new(
-        plan.bridge_south.east_m + (plan.bridge_north.east_m - plan.bridge_south.east_m) * clamped,
-        plan.bridge_south.north_m
-            + (plan.bridge_north.north_m - plan.bridge_south.north_m) * clamped,
+        bridge_south.east_m + (bridge_north.east_m - bridge_south.east_m) * clamped,
+        bridge_south.north_m + (bridge_north.north_m - bridge_south.north_m) * clamped,
     );
     let smooth = clamped * clamped * (3.0 - 2.0 * clamped);
     let chord = south_y + (north_y - south_y) * smooth;

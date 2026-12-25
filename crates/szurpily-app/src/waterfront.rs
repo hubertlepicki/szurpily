@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// Matches `terrain_builder.rs` rendered water surface lift (+0.26 m) minus realistic 4 cm draft.
-const FLOATING_BOAT_RENDER_OFFSET_M: f32 = 0.22;
+pub(crate) const FLOATING_BOAT_RENDER_OFFSET_M: f32 = 0.22;
 
 pub fn spawn_waterfront_fisheries(
     mut commands: Commands,
