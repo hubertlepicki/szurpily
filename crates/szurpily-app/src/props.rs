@@ -398,6 +398,13 @@ fn build_medieval_oak_barrel_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>,
 }
 
 pub fn build_dugout_canoe_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Handle<Mesh>) {
+    build_dugout_canoe_meshes_opts(meshes, true)
+}
+
+pub fn build_dugout_canoe_meshes_opts(
+    meshes: &mut Assets<Mesh>,
+    include_resting_paddle: bool,
+) -> (Handle<Mesh>, Handle<Mesh>) {
     let mut hull = MetricMeshBuilder::new();
     let mut trim = MetricMeshBuilder::new();
 
@@ -424,8 +431,10 @@ pub fn build_dugout_canoe_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Ha
     for &tx in &[-0.85_f32, 0.0, 0.85] {
         trim.add_box(Vec3::new(tx, 0.28, 0.0), Vec3::new(0.24, 0.05, 0.68), Quat::IDENTITY, 1.0);
     }
-    trim.add_log(Vec3::new(-0.9, 0.35, -0.20), Vec3::new(1.1, 0.36, 0.24), 0.025, 0.025, 5, 1.0);
-    trim.add_box(Vec3::new(1.15, 0.36, 0.25), Vec3::new(0.45, 0.03, 0.14), Quat::from_rotation_y(-0.22), 1.0);
+    if include_resting_paddle {
+        trim.add_log(Vec3::new(-0.9, 0.35, -0.20), Vec3::new(1.1, 0.36, 0.24), 0.025, 0.025, 5, 1.0);
+        trim.add_box(Vec3::new(1.15, 0.36, 0.25), Vec3::new(0.45, 0.03, 0.14), Quat::from_rotation_y(-0.22), 1.0);
+    }
 
     (meshes.add(hull.build()), meshes.add(trim.build()))
 }

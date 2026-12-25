@@ -1,0 +1,1886 @@
+use std::path::Path;
+
+use crate::{coordinates::MapPoint, terrain::TerrainSampler};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NpcFaction {
+    Yotvingian,
+    Mazovian,
+    Ruthenian,
+    CaptiveLaborer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NpcRole {
+    Blacksmith,
+    Potter,
+    Merchant,
+    NobleElder,
+    Guard,
+    RetinueWarrior,
+    MountedWarrior,
+    Villager,
+    FishermanPier,
+    FishermanNet,
+    FishermanBoat,
+}
+
+impl NpcRole {
+    pub const fn override_slug(self) -> &'static str {
+        match self {
+            Self::Blacksmith => "blacksmith",
+            Self::Potter => "potter",
+            Self::Merchant => "merchant",
+            Self::NobleElder => "noble_elder",
+            Self::Guard => "guard",
+            Self::RetinueWarrior => "retinue_warrior",
+            Self::MountedWarrior => "mounted_warrior",
+            Self::Villager => "villager",
+            Self::FishermanPier => "fisherman_pier",
+            Self::FishermanNet => "fisherman_net",
+            Self::FishermanBoat => "fisherman_boat",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadgearKind {
+    BareHead,
+    LinenHeadscarf,
+    WoolCap,
+    FurTrimmedCap,
+    ConicalHelmet,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarriedItem {
+    None,
+    BlacksmithHammer,
+    SpearAndShield,
+    FishingRod,
+    NetBundle,
+    WoodenPaddle,
+    WovenBasket,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PeriodAttire {
+    pub tunic_rgb: [f32; 3],
+    pub cloak_rgb: Option<[f32; 3]>,
+    pub trousers_rgb: [f32; 3],
+    pub headgear: HeadgearKind,
+    pub has_mail_hauberk: bool,
+    pub has_beard: bool,
+    pub carried_item: CarriedItem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkKind {
+    HammeringAnvil,
+    TendingKiln,
+    TradingAtStall,
+    FishingWithRod,
+    HaulingNets,
+}
+
+#[derive(Debug, Clone)]
+pub enum NpcBehavior {
+    WorkLoop {
+        station: MapPoint,
+        facing_yaw: f32,
+        work_kind: WorkKind,
+    },
+    PatrolLoop {
+        waypoints: Vec<MapPoint>,
+        speed_m_s: f32,
+        pause_secs: f32,
+    },
+    BoatLoop {
+        waypoints: Vec<MapPoint>,
+        speed_m_s: f32,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DialogueHook {
+    pub topic_id: &'static str,
+    pub interaction_radius_m: f32,
+    pub greeting_hint: &'static str,
+}
+
+#[derive(Debug, Clone)]
+pub struct NpcActor {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub role: NpcRole,
+    pub faction: NpcFaction,
+    pub district: &'static str,
+    pub dialogue: DialogueHook,
+    pub attire: PeriodAttire,
+    pub behavior: NpcBehavior,
+    pub mounted: bool,
+    pub horse_coat_rgb: [f32; 3],
+    pub phase_offset: f32,
+}
+
+/// Checks if a drop-in `.glb` character model exists at `assets/models/npcs/<role_slug>.glb`.
+pub fn resolve_npc_override(assets_dir: &Path, role: NpcRole) -> Option<String> {
+    let rel = format!("models/npcs/{}.glb", role.override_slug());
+    if assets_dir.join(&rel).is_file() {
+        Some(rel)
+    } else {
+        None
+    }
+}
+
+pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
+    let default_bay = [0.36, 0.22, 0.13];
+
+    let mut npcs = vec![
+        // =========================================================================
+        // 1. TARGOWISKO MARKET & CRAFT QUARTER (Blacksmith, Potter, Merchants, Shoppers)
+        // =========================================================================
+        NpcActor {
+            id: "gintaras-blacksmith",
+            display_name: "Gintaras the Blacksmith",
+            role: NpcRole::Blacksmith,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "gintaras_smithy_raid_1270",
+                interaction_radius_m: 3.5,
+                greeting_hint: "Forging spearheads and horse bits for Skomand's campaign.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.24, 0.20, 0.18],
+                cloak_rgb: None,
+                trousers_rgb: [0.18, 0.15, 0.13],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::BlacksmithHammer,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-76.2, 26.8),
+                facing_yaw: 1.55,
+                work_kind: WorkKind::HammeringAnvil,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.0,
+        },
+        NpcActor {
+            id: "tautvydas-fur-trader",
+            display_name: "Tautvydas of Szurpiły",
+            role: NpcRole::Merchant,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "tautvydas_beeswax_trade",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Trades beaver pelts, marten furs, and beeswax cakes.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.32, 0.42, 0.24],
+                cloak_rgb: Some([0.48, 0.34, 0.20]),
+                trousers_rgb: [0.28, 0.24, 0.18],
+                headgear: HeadgearKind::FurTrimmedCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-104.0, -7.8),
+                facing_yaw: 1.25,
+                work_kind: WorkKind::TradingAtStall,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.7,
+        },
+        NpcActor {
+            id: "msciwoj-mazovian-merchant",
+            display_name: "Mściwój of Płock",
+            role: NpcRole::Merchant,
+            faction: NpcFaction::Mazovian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "msciwoj_plock_truce",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Weighs hack-silver for Mazovian salt and woven wool.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.64, 0.22, 0.18],
+                cloak_rgb: Some([0.36, 0.20, 0.16]),
+                trousers_rgb: [0.32, 0.28, 0.24],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-85.0, -3.5),
+                facing_yaw: -1.85,
+                work_kind: WorkKind::TradingAtStall,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.4,
+        },
+        NpcActor {
+            id: "danylo-ruthenian-merchant",
+            display_name: "Danylo of Brest",
+            role: NpcRole::Merchant,
+            faction: NpcFaction::Ruthenian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "danylo_brest_amber",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Brings Volhynian glassware and spindle whorls to barter for amber.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.22, 0.34, 0.56],
+                cloak_rgb: Some([0.62, 0.48, 0.24]),
+                trousers_rgb: [0.26, 0.24, 0.22],
+                headgear: HeadgearKind::FurTrimmedCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-82.5, 4.8),
+                facing_yaw: -2.05,
+                work_kind: WorkKind::TradingAtStall,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.1,
+        },
+        NpcActor {
+            id: "potter-targowisko",
+            display_name: "Jurgis the Potter",
+            role: NpcRole::Potter,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "jurgis_wave_pottery",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Fires wheel-thrown wave-decorated vessels in the clay kiln.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.58, 0.50, 0.38],
+                cloak_rgb: None,
+                trousers_rgb: [0.34, 0.28, 0.22],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-109.0, 4.2),
+                facing_yaw: -1.45,
+                work_kind: WorkKind::TendingKiln,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.8,
+        },
+        NpcActor {
+            id: "stallholder-grain",
+            display_name: "Birutė of Targowisko",
+            role: NpcRole::Merchant,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "birute_grain_honey",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Sells barley flour, rye loaves, and wild forest honey.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.76, 0.68, 0.50],
+                cloak_rgb: Some([0.56, 0.26, 0.20]),
+                trousers_rgb: [0.40, 0.32, 0.24],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-98.0, 6.2),
+                facing_yaw: 1.0,
+                work_kind: WorkKind::TradingAtStall,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 3.4,
+        },
+        // Market shoppers walking smooth loops along the plaza & boardwalk
+        NpcActor {
+            id: "market-shopper-01",
+            display_name: "Targowisko Trader",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "market_gossip_01",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Browsing the linen and ironware stalls.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.54, 0.44, 0.30],
+                cloak_rgb: None,
+                trousers_rgb: [0.30, 0.26, 0.20],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-94.0, -10.0),
+                    MapPoint::new(-91.5, 0.0),
+                    MapPoint::new(-89.0, 12.0),
+                    MapPoint::new(-93.5, 16.0),
+                    MapPoint::new(-93.0, 4.0),
+                ],
+                speed_m_s: 1.25,
+                pause_secs: 2.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.4,
+        },
+        NpcActor {
+            id: "market-shopper-02",
+            display_name: "Podgrodzie Woman",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "market_gossip_02",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Carrying woven goods from Podgrodzie to the stalls.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.68, 0.34, 0.24],
+                cloak_rgb: None,
+                trousers_rgb: [0.36, 0.28, 0.22],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-114.0, -34.0),
+                    MapPoint::new(-100.0, -14.0),
+                    MapPoint::new(-91.0, -2.0),
+                    MapPoint::new(-90.0, 12.0),
+                    MapPoint::new(-86.0, 18.0),
+                    MapPoint::new(-92.0, 2.0),
+                ],
+                speed_m_s: 1.15,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.9,
+        },
+        NpcActor {
+            id: "market-shopper-03",
+            display_name: "Woodsman Trader",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "woodsman_forest_wealth",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Brings beeswax and furs from the Suwałki forest.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.28, 0.38, 0.24],
+                cloak_rgb: Some([0.36, 0.28, 0.20]),
+                trousers_rgb: [0.24, 0.22, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-78.0, 32.0),
+                    MapPoint::new(-89.0, 16.0),
+                    MapPoint::new(-92.0, -6.0),
+                    MapPoint::new(-89.5, 10.0),
+                ],
+                speed_m_s: 1.30,
+                pause_secs: 1.8,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 3.1,
+        },
+
+        // =========================================================================
+        // 2. NOBLE ZAGRODA & PODGRODZIE RESIDENTS
+        // =========================================================================
+        NpcActor {
+            id: "vykintas-noble-elder",
+            display_name: "Vykintas the Elder",
+            role: NpcRole::NobleElder,
+            faction: NpcFaction::Yotvingian,
+            district: "Noble Zagroda Compound",
+            dialogue: DialogueHook {
+                topic_id: "vykintas_wlosc_assembly",
+                interaction_radius_m: 3.4,
+                greeting_hint: "Head of the Noble Zagroda; speaks of the włość assembly and granaries.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.58, 0.18, 0.16],
+                cloak_rgb: Some([0.24, 0.30, 0.42]),
+                trousers_rgb: [0.24, 0.20, 0.18],
+                headgear: HeadgearKind::FurTrimmedCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-155.0, -28.0),
+                    MapPoint::new(-147.0, -29.0),
+                    MapPoint::new(-152.0, -23.0),
+                    MapPoint::new(-158.0, -32.0),
+                ],
+                speed_m_s: 0.95,
+                pause_secs: 3.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.2,
+        },
+        NpcActor {
+            id: "dobrawa-captive-laborer",
+            display_name: "Dobrawa",
+            role: NpcRole::Villager,
+            faction: NpcFaction::CaptiveLaborer,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "dobrawa_podgrodzie_chores",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Tends livestock and carries water along the Podgrodzie boardwalk.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.64, 0.58, 0.46],
+                cloak_rgb: None,
+                trousers_rgb: [0.42, 0.36, 0.28],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-142.0, -30.0),
+                    MapPoint::new(-128.0, -35.0),
+                    MapPoint::new(-115.0, -42.0),
+                    MapPoint::new(-126.0, -68.0),
+                    MapPoint::new(-116.0, -45.0),
+                ],
+                speed_m_s: 1.15,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.1,
+        },
+        NpcActor {
+            id: "podgrodzie-villager-01",
+            display_name: "Podgrodzie Householder",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "podgrodzie_daily_life_01",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Walking along the timber boardwalk between homesteads.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.56, 0.48, 0.32],
+                cloak_rgb: None,
+                trousers_rgb: [0.30, 0.25, 0.20],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-147.0, -116.0),
+                    MapPoint::new(-139.0, -104.0),
+                    MapPoint::new(-140.0, -96.0),
+                    MapPoint::new(-133.5, -80.0),
+                    MapPoint::new(-128.5, -68.0),
+                    MapPoint::new(-133.5, -80.0),
+                    MapPoint::new(-140.0, -96.0),
+                    MapPoint::new(-139.0, -104.0),
+                ],
+                speed_m_s: 1.25,
+                pause_secs: 1.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.3,
+        },
+        NpcActor {
+            id: "podgrodzie-villager-02",
+            display_name: "Podgrodzie Weaver",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "podgrodzie_weaving",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Spinning flax and wool in the western homestead lane.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.36, 0.46, 0.52],
+                cloak_rgb: None,
+                trousers_rgb: [0.32, 0.28, 0.24],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-140.0, -96.0),
+                    MapPoint::new(-158.0, -92.0),
+                    MapPoint::new(-170.0, -76.0),
+                    MapPoint::new(-158.0, -92.0),
+                ],
+                speed_m_s: 1.12,
+                pause_secs: 2.2,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 3.7,
+        },
+        NpcActor {
+            id: "podgrodzie-villager-03",
+            display_name: "Podgrodzie Farmer",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "podgrodzie_harvest",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Returning from the barley and rye strips south of Podgrodzie.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.46, 0.42, 0.28],
+                cloak_rgb: None,
+                trousers_rgb: [0.28, 0.24, 0.18],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-158.0, -178.0),
+                    MapPoint::new(-132.0, -184.0),
+                    MapPoint::new(-120.0, -180.0),
+                    MapPoint::new(-146.0, -184.0),
+                ],
+                speed_m_s: 1.20,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 4.5,
+        },
+        NpcActor {
+            id: "podgrodzie-villager-04",
+            display_name: "Podgrodzie Youth",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "podgrodzie_youth",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Running errands between the market and eastern yards.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.72, 0.62, 0.42],
+                cloak_rgb: None,
+                trousers_rgb: [0.34, 0.30, 0.24],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-117.0, -38.0),
+                    MapPoint::new(-120.5, -54.0),
+                    MapPoint::new(-128.5, -68.0),
+                    MapPoint::new(-133.5, -82.0),
+                    MapPoint::new(-128.5, -68.0),
+                    MapPoint::new(-120.5, -54.0),
+                ],
+                speed_m_s: 1.40,
+                pause_secs: 1.2,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.9,
+        },
+        NpcActor {
+            id: "podgrodzie-villager-05",
+            display_name: "Podgrodzie Elder Woman",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "podgrodzie_ancestors",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Remembers the old peace before the Teutonic crusades.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.42, 0.26, 0.22],
+                cloak_rgb: Some([0.52, 0.44, 0.34]),
+                trousers_rgb: [0.30, 0.24, 0.20],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-126.0, -68.0),
+                    MapPoint::new(-114.0, -40.0),
+                    MapPoint::new(-100.0, -14.0),
+                    MapPoint::new(-115.0, -42.0),
+                ],
+                speed_m_s: 1.0,
+                pause_secs: 2.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 5.1,
+        },
+
+        // =========================================================================
+        // 3. GUARDS, BRIDGE SENTRIES & HILLFORT RETINUE WARRIORS
+        // =========================================================================
+        NpcActor {
+            id: "kestutis-bridge-sentry",
+            display_name: "Kęstutis the Bridge Sentry",
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Przekop Canal & Oak Trestle Bridge",
+            dialogue: DialogueHook {
+                topic_id: "kestutis_bridge_guard",
+                interaction_radius_m: 3.4,
+                greeting_hint: "Guards the arched oak trestle bridge and Lower South Gate.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.44, 0.22, 0.18],
+                cloak_rgb: Some([0.28, 0.24, 0.20]),
+                trousers_rgb: [0.24, 0.20, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-53.0, 79.0),
+                    MapPoint::new(-39.0, 95.5),
+                    MapPoint::new(-24.0, 113.0),
+                    MapPoint::new(-39.0, 95.5),
+                ],
+                speed_m_s: 1.20,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.0,
+        },
+        NpcActor {
+            id: "skirgaila-majdan-retinue",
+            display_name: "Skirgaila of the Retinue",
+            role: NpcRole::RetinueWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Góra Zamkowa — Upper Majdan",
+            dialogue: DialogueHook {
+                topic_id: "skirgaila_majdan_watch",
+                interaction_radius_m: 3.4,
+                greeting_hint: "Armed hillfort retinue warrior keeping watch over the four lakes.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.56, 0.16, 0.14],
+                cloak_rgb: Some([0.26, 0.22, 0.18]),
+                trousers_rgb: [0.22, 0.20, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(16.0, 224.0),
+                    MapPoint::new(30.0, 228.0),
+                    MapPoint::new(40.0, 240.0),
+                    MapPoint::new(24.0, 236.0),
+                ],
+                speed_m_s: 1.18,
+                pause_secs: 2.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.2,
+        },
+        NpcActor {
+            id: "guard-south-gate-east",
+            display_name: "Lower Gate Spearman",
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Góra Zamkowa — Lower Bailey & Ramparts",
+            dialogue: DialogueHook {
+                topic_id: "lower_gate_watch",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Patrols the cobblestone defender's road between South and SE gates.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.34, 0.36, 0.24],
+                cloak_rgb: None,
+                trousers_rgb: [0.26, 0.22, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-16.0, 120.0),
+                    MapPoint::new(16.0, 134.0),
+                    MapPoint::new(66.0, 152.0),
+                    MapPoint::new(86.0, 160.0),
+                    MapPoint::new(66.0, 152.0),
+                    MapPoint::new(16.0, 134.0),
+                ],
+                speed_m_s: 1.32,
+                pause_secs: 1.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.6,
+        },
+        NpcActor {
+            id: "guard-se-gate-ascent",
+            display_name: "Bastion Road Watchman",
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Góra Zamkowa — Lower Bailey & Ramparts",
+            dialogue: DialogueHook {
+                topic_id: "bastion_road_watch",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Guards the steep cobbled climb to the asymmetric NE Upper Gate.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.42, 0.32, 0.22],
+                cloak_rgb: None,
+                trousers_rgb: [0.24, 0.22, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(88.0, 166.0),
+                    MapPoint::new(84.0, 205.0),
+                    MapPoint::new(72.0, 240.0),
+                    MapPoint::new(56.0, 248.0),
+                    MapPoint::new(72.0, 240.0),
+                    MapPoint::new(84.0, 205.0),
+                ],
+                speed_m_s: 1.25,
+                pause_secs: 1.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.8,
+        },
+        NpcActor {
+            id: "guard-majdan-hall",
+            display_name: "Majdan Garrison Guard",
+            role: NpcRole::RetinueWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Góra Zamkowa — Upper Majdan",
+            dialogue: DialogueHook {
+                topic_id: "majdan_garrison_duty",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Watches the weapon racks and central signal beacon.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.36, 0.24, 0.18],
+                cloak_rgb: Some([0.44, 0.22, 0.18]),
+                trousers_rgb: [0.24, 0.20, 0.16],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(22.0, 218.0),
+                    MapPoint::new(30.0, 232.0),
+                    MapPoint::new(24.0, 240.0),
+                    MapPoint::new(22.0, 228.0),
+                ],
+                speed_m_s: 1.05,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 3.3,
+        },
+        NpcActor {
+            id: "guard-site12-gate",
+            display_name: "Czajewszczyzna Rampart Guard",
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 12 — Czajewszczyzna Rampart",
+            dialogue: DialogueHook {
+                topic_id: "site12_eastern_watch",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Watches the eastern approach across the Site 12 barrier wall.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.32, 0.34, 0.26],
+                cloak_rgb: Some([0.30, 0.24, 0.18]),
+                trousers_rgb: [0.24, 0.22, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(258.0, 202.0),
+                    MapPoint::new(274.0, 198.0),
+                    MapPoint::new(266.0, 200.0),
+                ],
+                speed_m_s: 1.15,
+                pause_secs: 2.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.7,
+        },
+        NpcActor {
+            id: "guard-targowisko-bridgehead",
+            display_name: "Bridgehead Watchman",
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Targowisko Market & Craft Quarter",
+            dialogue: DialogueHook {
+                topic_id: "bridgehead_palisade_watch",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Checks carts approaching the canal bridge from Targowisko.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.46, 0.34, 0.22],
+                cloak_rgb: None,
+                trousers_rgb: [0.28, 0.24, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-64.0, 56.0),
+                    MapPoint::new(-60.5, 72.0),
+                    MapPoint::new(-72.0, 44.0),
+                ],
+                speed_m_s: 1.15,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 4.1,
+        },
+
+        // =========================================================================
+        // 4. MOUNTED YOTVINGIAN WARRIORS (JAZDA JAĆWIESKA ON HORSEBACK!)
+        // =========================================================================
+        NpcActor {
+            id: "cavalry-daumantas",
+            display_name: "Daumantas (Mounted Retinue)",
+            role: NpcRole::MountedWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "daumantas_cavalry_patrol",
+                interaction_radius_m: 3.8,
+                greeting_hint: "Mounted Yotvingian horseman patrolling the western ridge & boardwalk.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.58, 0.18, 0.15],
+                cloak_rgb: Some([0.24, 0.22, 0.18]),
+                trousers_rgb: [0.22, 0.18, 0.14],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-147.0, -118.0),
+                    MapPoint::new(-139.0, -104.0),
+                    MapPoint::new(-140.0, -96.0),
+                    MapPoint::new(-133.5, -80.0),
+                    MapPoint::new(-128.5, -68.0),
+                    MapPoint::new(-120.5, -54.0),
+                    MapPoint::new(-117.0, -38.0),
+                    MapPoint::new(-102.0, -14.0),
+                    MapPoint::new(-91.0, -2.0),
+                    MapPoint::new(-88.0, 14.0),
+                    MapPoint::new(-76.0, 34.0),
+                    MapPoint::new(-88.0, 10.0),
+                    MapPoint::new(-92.0, -4.0),
+                    MapPoint::new(-106.0, -20.0),
+                    MapPoint::new(-117.0, -38.0),
+                    MapPoint::new(-120.5, -54.0),
+                    MapPoint::new(-128.5, -68.0),
+                    MapPoint::new(-133.5, -80.0),
+                    MapPoint::new(-140.0, -96.0),
+                    MapPoint::new(-139.0, -104.0),
+                ],
+                speed_m_s: 3.4,
+                pause_secs: 0.0,
+            },
+            mounted: true,
+            horse_coat_rgb: [0.36, 0.21, 0.12], // Warm bay konik
+            phase_offset: 0.0,
+        },
+        NpcActor {
+            id: "cavalry-algirdas",
+            display_name: "Algirdas (Mounted Scout)",
+            role: NpcRole::MountedWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Podgrodzie Homesteads",
+            dialogue: DialogueHook {
+                topic_id: "algirdas_west_fields_patrol",
+                interaction_radius_m: 3.8,
+                greeting_hint: "Scouts the western fields, Noble Zagroda, and Mosiężysko meadow.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.26, 0.38, 0.24],
+                cloak_rgb: Some([0.46, 0.34, 0.22]),
+                trousers_rgb: [0.24, 0.20, 0.16],
+                headgear: HeadgearKind::FurTrimmedCap,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(-238.0, -48.0),
+                    MapPoint::new(-252.0, -58.0),
+                    MapPoint::new(-256.0, -96.0),
+                    MapPoint::new(-248.0, -132.0),
+                    MapPoint::new(-238.0, -110.0),
+                    MapPoint::new(-236.0, -76.0),
+                ],
+                speed_m_s: 3.6,
+                pause_secs: 0.0,
+            },
+            mounted: true,
+            horse_coat_rgb: [0.48, 0.36, 0.22], // Dun / buckskin Baltic tarpan
+            phase_offset: 4.5,
+        },
+        NpcActor {
+            id: "cavalry-mindaugas",
+            display_name: "Mindaugas (Eastern Outrider)",
+            role: NpcRole::MountedWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "mindaugas_site12_outrider",
+                interaction_radius_m: 3.8,
+                greeting_hint: "Rides between the Lower SE Gate, Site 3b, and Site 12 rampart.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.28, 0.32, 0.48],
+                cloak_rgb: Some([0.52, 0.22, 0.18]),
+                trousers_rgb: [0.22, 0.20, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: true,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(104.0, 168.0),
+                    MapPoint::new(134.0, 194.0),
+                    MapPoint::new(156.0, 224.0),
+                    MapPoint::new(186.0, 222.0),
+                    MapPoint::new(226.0, 210.0),
+                    MapPoint::new(260.0, 200.0),
+                    MapPoint::new(222.0, 212.0),
+                    MapPoint::new(182.0, 222.0),
+                    MapPoint::new(146.0, 212.0),
+                ],
+                speed_m_s: 3.5,
+                pause_secs: 0.0,
+            },
+            mounted: true,
+            horse_coat_rgb: [0.20, 0.16, 0.14], // Dark raven/black warhorse
+            phase_offset: 2.2,
+        },
+        NpcActor {
+            id: "cavalry-skomand-rider",
+            display_name: "Skomand's Horseman",
+            role: NpcRole::MountedWarrior,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "skomand_lakeshore_scout",
+                interaction_radius_m: 3.8,
+                greeting_hint: "Patrols the sunlit eastern slopes above Lake Szurpiły.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.50, 0.38, 0.22],
+                cloak_rgb: Some([0.34, 0.28, 0.20]),
+                trousers_rgb: [0.26, 0.22, 0.18],
+                headgear: HeadgearKind::ConicalHelmet,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::SpearAndShield,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(138.0, 174.0),
+                    MapPoint::new(178.0, 174.0),
+                    MapPoint::new(218.0, 178.0),
+                    MapPoint::new(212.0, 148.0),
+                    MapPoint::new(176.0, 146.0),
+                    MapPoint::new(136.0, 152.0),
+                ],
+                speed_m_s: 3.2,
+                pause_secs: 0.0,
+            },
+            mounted: true,
+            horse_coat_rgb: [0.62, 0.56, 0.48], // Dapple grey Baltic horse
+            phase_offset: 6.1,
+        },
+
+        // =========================================================================
+        // 5. FISHERMEN (PIERS, SHORELINE NET RACKS & PADDLING DUGOUT BOATS!)
+        // =========================================================================
+        NpcActor {
+            id: "fisherman-szurpily-pier",
+            display_name: "Naras the Fisherman",
+            role: NpcRole::FishermanPier,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Szurpiły",
+            dialogue: DialogueHook {
+                topic_id: "naras_szurpily_pike",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Fishing for pike and perch from the Lake Szurpiły East Pier.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.46, 0.44, 0.34],
+                cloak_rgb: None,
+                trousers_rgb: [0.28, 0.26, 0.22],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::FishingRod,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-2.0, -23.5),
+                facing_yaw: std::f32::consts::FRAC_PI_2, // Facing East over Lake Szurpiły
+                work_kind: WorkKind::FishingWithRod,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.3,
+        },
+        NpcActor {
+            id: "fisherman-kluczysko-pier",
+            display_name: "Gediminas of Kluczysko",
+            role: NpcRole::FishermanPier,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Kluczysko",
+            dialogue: DialogueHook {
+                topic_id: "gediminas_kluczysko_catch",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Angling from the Lake Kluczysko boat landing T-head.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.38, 0.44, 0.36],
+                cloak_rgb: None,
+                trousers_rgb: [0.26, 0.24, 0.20],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::FishingRod,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-129.0, 47.0),
+                facing_yaw: -2.4, // Facing NW over Lake Kluczysko
+                work_kind: WorkKind::FishingWithRod,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.5,
+        },
+        NpcActor {
+            id: "fisherman-site3b-pier",
+            display_name: "Site 3b Angler",
+            role: NpcRole::FishermanPier,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "site3b_pier_fishing",
+                interaction_radius_m: 3.2,
+                greeting_hint: "Casting a line from the northern Lake Szurpiły pier.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.52, 0.46, 0.36],
+                cloak_rgb: None,
+                trousers_rgb: [0.28, 0.25, 0.20],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::FishingRod,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(144.0, 105.5),
+                facing_yaw: 0.0, // Facing South over Lake Szurpiły
+                work_kind: WorkKind::FishingWithRod,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.7,
+        },
+        NpcActor {
+            id: "fisherman-net-szurpily",
+            display_name: "Szurpiły Net Mender",
+            role: NpcRole::FishermanNet,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Szurpiły",
+            dialogue: DialogueHook {
+                topic_id: "net_mender_szurpily",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Spreading wet hemp fishing nets across the wooden kozły to dry.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.60, 0.54, 0.42],
+                cloak_rgb: None,
+                trousers_rgb: [0.32, 0.28, 0.22],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::NetBundle,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-22.5, -18.5),
+                facing_yaw: 1.5,
+                work_kind: WorkKind::HaulingNets,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.8,
+        },
+        NpcActor {
+            id: "fisherman-net-kluczysko",
+            display_name: "Kluczysko Net Setter",
+            role: NpcRole::FishermanNet,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Kluczysko",
+            dialogue: DialogueHook {
+                topic_id: "net_setter_kluczysko",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Tying glacial stone sinkers onto the fishing net along the shore.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.42, 0.36, 0.28],
+                cloak_rgb: None,
+                trousers_rgb: [0.26, 0.22, 0.18],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::NetBundle,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station: MapPoint::new(-135.5, 24.5),
+                facing_yaw: 2.68,
+                work_kind: WorkKind::HaulingNets,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.1,
+        },
+        // Active fishermen paddling dugout canoes in loops on open lake water!
+        NpcActor {
+            id: "fisherman-boat-szurpily",
+            display_name: "Szurpiły Boatman",
+            role: NpcRole::FishermanBoat,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Szurpiły",
+            dialogue: DialogueHook {
+                topic_id: "szurpily_boat_netting",
+                interaction_radius_m: 4.5,
+                greeting_hint: "Paddling a carved oak dugout to lay drag-nets across the bay.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.44, 0.38, 0.28],
+                cloak_rgb: None,
+                trousers_rgb: [0.26, 0.22, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::WoodenPaddle,
+            },
+            behavior: NpcBehavior::BoatLoop {
+                waypoints: vec![
+                    MapPoint::new(10.0, -24.0),
+                    MapPoint::new(28.0, -14.0),
+                    MapPoint::new(36.0, -32.0),
+                    MapPoint::new(16.0, -40.0),
+                ],
+                speed_m_s: 1.65,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.0,
+        },
+        NpcActor {
+            id: "fisherman-boat-kluczysko",
+            display_name: "Kluczysko Boatman",
+            role: NpcRole::FishermanBoat,
+            faction: NpcFaction::Yotvingian,
+            district: "Lake Kluczysko",
+            dialogue: DialogueHook {
+                topic_id: "kluczysko_boat_netting",
+                interaction_radius_m: 4.5,
+                greeting_hint: "Checking fish traps along the quiet reeds of Lake Kluczysko.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.34, 0.42, 0.32],
+                cloak_rgb: None,
+                trousers_rgb: [0.24, 0.22, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::WoodenPaddle,
+            },
+            behavior: NpcBehavior::BoatLoop {
+                waypoints: vec![
+                    MapPoint::new(-150.0, 62.0),
+                    MapPoint::new(-166.0, 72.0),
+                    MapPoint::new(-156.0, 88.0),
+                    MapPoint::new(-138.0, 74.0),
+                ],
+                speed_m_s: 1.55,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 3.2,
+        },
+
+        // =========================================================================
+        // 6. SITE 3B EASTERN KETTLE-POND SETTLEMENT RESIDENTS
+        // =========================================================================
+        NpcActor {
+            id: "site3b-villager-01",
+            display_name: "Site 3b Settler",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "site3b_pond_life",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Drawing fresh water from the glacial kettle pond.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.64, 0.56, 0.42],
+                cloak_rgb: None,
+                trousers_rgb: [0.34, 0.28, 0.22],
+                headgear: HeadgearKind::LinenHeadscarf,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(152.0, 224.0),
+                    MapPoint::new(146.0, 212.0),
+                    MapPoint::new(166.0, 212.0),
+                    MapPoint::new(184.0, 224.0),
+                    MapPoint::new(166.0, 216.0),
+                ],
+                speed_m_s: 1.15,
+                pause_secs: 2.0,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 1.3,
+        },
+        NpcActor {
+            id: "site3b-villager-02",
+            display_name: "Site 3b Herdsman",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "site3b_livestock",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Walking along the eastern pond track toward the Lower SE Gate.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.42, 0.36, 0.26],
+                cloak_rgb: None,
+                trousers_rgb: [0.28, 0.24, 0.18],
+                headgear: HeadgearKind::WoolCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(134.0, 194.0),
+                    MapPoint::new(149.0, 218.0),
+                    MapPoint::new(178.0, 224.0),
+                    MapPoint::new(149.0, 218.0),
+                ],
+                speed_m_s: 1.25,
+                pause_secs: 1.8,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 2.9,
+        },
+        NpcActor {
+            id: "site3b-villager-03",
+            display_name: "Site 3b Farmer",
+            role: NpcRole::Villager,
+            faction: NpcFaction::Yotvingian,
+            district: "Site 3b — Eastern Kettle-Pond Settlement",
+            dialogue: DialogueHook {
+                topic_id: "site3b_grain_fields",
+                interaction_radius_m: 2.8,
+                greeting_hint: "Tending the barley and rye plots overlooking Lake Szurpiły.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.54, 0.44, 0.28],
+                cloak_rgb: None,
+                trousers_rgb: [0.30, 0.26, 0.20],
+                headgear: HeadgearKind::BareHead,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(148.0, 178.0),
+                    MapPoint::new(172.0, 176.0),
+                    MapPoint::new(192.0, 176.0),
+                    MapPoint::new(170.0, 178.0),
+                ],
+                speed_m_s: 1.18,
+                pause_secs: 2.2,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 4.2,
+        },
+    ];
+
+    // Add 3 more Podgrodzie/waterfront walkers so the streets and landings feel richly inhabited
+    npcs.push(NpcActor {
+        id: "waterfront-fish-carrier",
+        display_name: "Fish Carrier",
+        role: NpcRole::Villager,
+        faction: NpcFaction::Yotvingian,
+        district: "Lake Szurpiły",
+        dialogue: DialogueHook {
+            topic_id: "fish_carrier_szurpily",
+            interaction_radius_m: 2.8,
+            greeting_hint: "Hauling baskets of fresh pike from the Lake Szurpiły pier.",
+        },
+        attire: PeriodAttire {
+            tunic_rgb: [0.48, 0.42, 0.32],
+            cloak_rgb: None,
+            trousers_rgb: [0.28, 0.24, 0.18],
+            headgear: HeadgearKind::WoolCap,
+            has_mail_hauberk: false,
+            has_beard: true,
+            carried_item: CarriedItem::WovenBasket,
+        },
+        behavior: NpcBehavior::PatrolLoop {
+            waypoints: vec![
+                MapPoint::new(-22.0, -26.0),
+                MapPoint::new(-6.0, -26.0),
+                MapPoint::new(-22.0, -26.0),
+                MapPoint::new(-26.0, -22.0),
+            ],
+            speed_m_s: 1.15,
+            pause_secs: 2.0,
+        },
+        mounted: false,
+        horse_coat_rgb: default_bay,
+        phase_offset: 1.6,
+    });
+
+    npcs
+}
+
+fn segment_yaw(a: MapPoint, b: MapPoint) -> f32 {
+    // Align local +Z (facing forward) along world travel vector (dx, 0, -dn)
+    let dx = b.east_m - a.east_m;
+    let dz = -(b.north_m - a.north_m);
+    dx.atan2(dz)
+}
+
+fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
+    let mut diff = (b - a).rem_euclid(std::f32::consts::TAU);
+    if diff > std::f32::consts::PI {
+        diff -= std::f32::consts::TAU;
+    }
+    a + diff * t.clamp(0.0, 1.0)
+}
+
+/// Evaluates a looping waypoint path with zero heap allocations, optional waypoint pauses,
+/// and smooth corner yaw blending. Returns `(position, facing_yaw, is_moving)`.
+pub fn evaluate_patrol_pose(
+    waypoints: &[MapPoint],
+    speed_m_s: f32,
+    pause_secs: f32,
+    elapsed_secs: f32,
+) -> (MapPoint, f32, bool) {
+    let n = waypoints.len();
+    if n == 0 {
+        return (MapPoint::new(0.0, 0.0), 0.0, false);
+    }
+    if n == 1 {
+        return (waypoints[0], 0.0, false);
+    }
+
+    let speed = speed_m_s.max(0.05);
+    let pause = pause_secs.max(0.0);
+    let mut total_secs = 0.0_f32;
+    for i in 0..n {
+        let a = waypoints[i];
+        let b = waypoints[(i + 1) % n];
+        total_secs += a.distance_to(b).max(0.01) / speed + pause;
+    }
+
+    let mut t_rem = elapsed_secs.rem_euclid(total_secs.max(0.01));
+    for i in 0..n {
+        let a = waypoints[i];
+        let b = waypoints[(i + 1) % n];
+        let move_secs = a.distance_to(b).max(0.01) / speed;
+        let seg_yaw = segment_yaw(a, b);
+        let next_b = waypoints[(i + 2) % n];
+        let next_yaw = segment_yaw(b, next_b);
+
+        if t_rem <= move_secs {
+            let frac = (t_rem / move_secs).clamp(0.0, 1.0);
+            let pos = MapPoint::new(
+                a.east_m + (b.east_m - a.east_m) * frac,
+                a.north_m + (b.north_m - a.north_m) * frac,
+            );
+            // Smoothly blend yaw across the last 18% of a segment when there is no dwell pause
+            // (so horses & boats carve organic turns instead of snapping 90-180 degrees).
+            let yaw = if pause < 0.05 && frac > 0.82 {
+                let blend = ((frac - 0.82) / 0.18).clamp(0.0, 1.0);
+                let smooth = blend * blend * (3.0 - 2.0 * blend);
+                lerp_angle(seg_yaw, next_yaw, smooth * 0.5)
+            } else if pause < 0.05 && frac < 0.18 {
+                let prev_a = waypoints[(i + n - 1) % n];
+                let prev_yaw = segment_yaw(prev_a, a);
+                let blend = (frac / 0.18).clamp(0.0, 1.0);
+                let smooth = blend * blend * (3.0 - 2.0 * blend);
+                lerp_angle(prev_yaw, seg_yaw, 0.5 + smooth * 0.5)
+            } else {
+                seg_yaw
+            };
+            return (pos, yaw, true);
+        }
+        t_rem -= move_secs;
+
+        if t_rem <= pause || i + 1 == n {
+            // Smoothly turn from incoming heading toward outgoing heading during the pause dwell
+            let pause_frac = if pause > 1e-4 {
+                (t_rem / pause).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let turn_t = ((pause_frac - 0.55) / 0.45).clamp(0.0, 1.0);
+            let smooth = turn_t * turn_t * (3.0 - 2.0 * turn_t);
+            let yaw = lerp_angle(seg_yaw, next_yaw, smooth);
+            return (b, yaw, false);
+        }
+        t_rem -= pause;
+    }
+    (waypoints[0], segment_yaw(waypoints[0], waypoints[1]), false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::props::walkable_surface_y;
+    use std::{collections::HashSet, fs, path::PathBuf};
+
+    fn load_sampler() -> TerrainSampler {
+        let gis = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/gis");
+        TerrainSampler::load_from_gis_dir(gis).unwrap()
+    }
+
+    #[test]
+    fn populates_all_required_1270_roles_mounted_warriors_fishermen_and_dialogue_hooks() {
+        let sampler = load_sampler();
+        let npcs = plan_npcs(&sampler);
+
+        assert!(
+            npcs.len() >= 30,
+            "expected >= 30 living 1270 NPCs, got {}",
+            npcs.len()
+        );
+        assert!(npcs.iter().any(|n| n.role == NpcRole::Blacksmith));
+        assert!(npcs.iter().any(|n| n.role == NpcRole::Potter));
+        assert!(
+            npcs.iter().filter(|n| n.role == NpcRole::Merchant).count() >= 3,
+            "expected >= 3 Targowisko merchants"
+        );
+        assert!(
+            npcs.iter()
+                .filter(|n| matches!(n.role, NpcRole::Guard | NpcRole::RetinueWarrior))
+                .count()
+                >= 5,
+            "expected >= 5 guards & retinue warriors"
+        );
+        assert!(
+            npcs.iter()
+                .filter(|n| n.mounted && n.role == NpcRole::MountedWarrior)
+                .count()
+                >= 3,
+            "expected >= 3 mounted Yotvingian warriors"
+        );
+        assert!(
+            npcs.iter().any(|n| n.role == NpcRole::FishermanPier),
+            "expected pier fishermen"
+        );
+        assert!(
+            npcs.iter().any(|n| n.role == NpcRole::FishermanNet),
+            "expected shore net-tending fishermen"
+        );
+        assert!(
+            npcs.iter().filter(|n| n.role == NpcRole::FishermanBoat).count() >= 2,
+            "expected >= 2 fishermen paddling dugout boats"
+        );
+
+        let mut ids = HashSet::new();
+        for npc in &npcs {
+            assert!(ids.insert(npc.id), "duplicate NPC id: {}", npc.id);
+            assert!(!npc.display_name.is_empty());
+            assert!(
+                !npc.dialogue.topic_id.is_empty(),
+                "NPC {} must have a dialogue topic_id ready for future dialogue",
+                npc.id
+            );
+            assert!(
+                npc.dialogue.interaction_radius_m >= 2.0,
+                "NPC {} interaction radius too small",
+                npc.id
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_all_land_and_mounted_routes_on_walkable_dry_surfaces_and_boats_on_water() {
+        let sampler = load_sampler();
+        let npcs = plan_npcs(&sampler);
+        assert!(!npcs.is_empty());
+
+        for npc in &npcs {
+            match &npc.behavior {
+                NpcBehavior::WorkLoop { station, .. } => {
+                    let walk_y = walkable_surface_y(&sampler, *station);
+                    if let Some(wy) = sampler.water_surface_world_y(*station) {
+                        assert!(
+                            walk_y > wy + 0.35,
+                            "work NPC {} stands in water at {:?} (walk_y={walk_y:.2}, water_y={wy:.2})",
+                            npc.id,
+                            station
+                        );
+                    }
+                }
+                NpcBehavior::PatrolLoop {
+                    waypoints,
+                    speed_m_s,
+                    ..
+                } => {
+                    assert!(waypoints.len() >= 2 && *speed_m_s > 0.2);
+                    for i in 0..waypoints.len() {
+                        let a = waypoints[i];
+                        let b = waypoints[(i + 1) % waypoints.len()];
+                        for step in 0..=4 {
+                            let t = step as f32 / 4.0;
+                            let pt = MapPoint::new(
+                                a.east_m + (b.east_m - a.east_m) * t,
+                                a.north_m + (b.north_m - a.north_m) * t,
+                            );
+                            let walk_y = walkable_surface_y(&sampler, pt);
+                            if let Some(wy) = sampler.water_surface_world_y(pt) {
+                                assert!(
+                                    walk_y > wy + 0.35,
+                                    "patrol NPC {} crosses open water at {:?} (walk_y={walk_y:.2}, water_y={wy:.2})",
+                                    npc.id,
+                                    pt
+                                );
+                            }
+                        }
+                    }
+                }
+                NpcBehavior::BoatLoop {
+                    waypoints,
+                    speed_m_s,
+                } => {
+                    assert!(waypoints.len() >= 3 && *speed_m_s > 0.2);
+                    for i in 0..waypoints.len() {
+                        let a = waypoints[i];
+                        let b = waypoints[(i + 1) % waypoints.len()];
+                        for step in 0..=4 {
+                            let t = step as f32 / 4.0;
+                            let pt = MapPoint::new(
+                                a.east_m + (b.east_m - a.east_m) * t,
+                                a.north_m + (b.north_m - a.north_m) * t,
+                            );
+                            assert!(
+                                sampler.is_water(pt),
+                                "boat fisherman {} segment {:?} -> {:?} (t={t:.2}) must stay on lake water",
+                                npc.id,
+                                a,
+                                b
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_npc_stations_and_patrol_paths_clear_of_buildings_watchtower_carts_palisades_yards_and_boats() {
+        let sampler = load_sampler();
+        let npcs = plan_npcs(&sampler);
+        let settlement = crate::settlement::plan_settlement(&sampler);
+        let hillfort = crate::hillfort::plan_hillfort();
+        let props = crate::props::plan_micro_props(&sampler, &settlement);
+        let waterfront = crate::waterfront::plan_waterfront(&sampler);
+
+        let point_inside_obb = |pt: MapPoint, center: MapPoint, yaw_rad: f32, w: f32, d: f32| {
+            let de = pt.east_m - center.east_m;
+            let dn = pt.north_m - center.north_m;
+            let dz = -dn;
+            let c = yaw_rad.cos();
+            let s = yaw_rad.sin();
+            let lx = de * c - dz * s;
+            let lz = de * s + dz * c;
+            lx.abs() < w * 0.5 + 0.25 && lz.abs() < d * 0.5 + 0.25
+        };
+
+        let dist_to_segment = |pt: MapPoint, a: MapPoint, b: MapPoint| {
+            let de = b.east_m - a.east_m;
+            let dn = b.north_m - a.north_m;
+            let len_sq = (de * de + dn * dn).max(1e-6);
+            let t = (((pt.east_m - a.east_m) * de + (pt.north_m - a.north_m) * dn) / len_sq)
+                .clamp(0.0, 1.0);
+            let proj = MapPoint::new(a.east_m + de * t, a.north_m + dn * t);
+            pt.distance_to(proj)
+        };
+
+        let mut collisions = Vec::new();
+        let check_land_clear = |collisions: &mut Vec<String>, npc_id: &str, pt: MapPoint| {
+            for b in &settlement.buildings {
+                let spec = b.kind.spec();
+                if point_inside_obb(pt, b.center, b.yaw_rad, spec.width_m, spec.depth_m) {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) clips building {} ({:?}) at ({:.1}, {:.1})",
+                        pt.east_m, pt.north_m, b.id, b.kind, b.center.east_m, b.center.north_m
+                    ));
+                }
+            }
+            let hall_spec = crate::architecture::BuildingKind::GarrisonHall.spec();
+            for h in &hillfort.majdan_halls {
+                if point_inside_obb(pt, h.center, h.yaw_rad, hall_spec.width_m, hall_spec.depth_m) {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) clips hillfort hall {} at ({:.1}, {:.1})",
+                        pt.east_m, pt.north_m, h.id, h.center.east_m, h.center.north_m
+                    ));
+                }
+            }
+            // Central majdan watchtower (4.2 x 4.2 m)
+            if point_inside_obb(pt, hillfort.majdan_watchtower, 0.0, 4.2, 4.2) {
+                collisions.push(format!(
+                    "NPC {npc_id} at ({:.1}, {:.1}) clips majdan watchtower at ({:.1}, {:.1})",
+                    pt.east_m, pt.north_m, hillfort.majdan_watchtower.east_m, hillfort.majdan_watchtower.north_m
+                ));
+            }
+            // Eastern shore palisade segments
+            for pair in hillfort.eastern_shore_palisade.windows(2) {
+                if dist_to_segment(pt, pair[0], pair[1]) < 0.85 {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) clips eastern_shore_palisade",
+                        pt.east_m, pt.north_m
+                    ));
+                }
+            }
+            // Parked wooden carts (2.15 x 1.24 m)
+            for p in &props.props {
+                if p.kind == crate::props::PropKind::WoodenCart
+                    && point_inside_obb(pt, p.point, p.yaw_rad, 2.2, 1.3)
+                {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) clips wooden cart at ({:.1}, {:.1})",
+                        pt.east_m, pt.north_m, p.point.east_m, p.point.north_m
+                    ));
+                }
+            }
+        };
+
+        let segs_intersect = |a: MapPoint, b: MapPoint, c: MapPoint, d: MapPoint| {
+            let orient = |p: MapPoint, q: MapPoint, r: MapPoint| {
+                (q.east_m - p.east_m) * (r.north_m - p.north_m)
+                    - (q.north_m - p.north_m) * (r.east_m - p.east_m)
+            };
+            let o1 = orient(a, b, c);
+            let o2 = orient(a, b, d);
+            let o3 = orient(c, d, a);
+            let o4 = orient(c, d, b);
+            (o1 * o2 < 0.0) && (o3 * o4 < 0.0)
+        };
+
+        for npc in &npcs {
+            assert!(
+                !npc.display_name.contains("Komat"),
+                "NPC {} uses anachronistic 1264 leader Komat in 1270 AD",
+                npc.id
+            );
+            match &npc.behavior {
+                NpcBehavior::WorkLoop { station, .. } => {
+                    check_land_clear(&mut collisions, npc.id, *station)
+                }
+                NpcBehavior::PatrolLoop { waypoints, .. } => {
+                    for i in 0..waypoints.len() {
+                        let a = waypoints[i];
+                        let b = waypoints[(i + 1) % waypoints.len()];
+                        for step in 0..=8 {
+                            let t = step as f32 / 8.0;
+                            let pt = MapPoint::new(
+                                a.east_m + (b.east_m - a.east_m) * t,
+                                a.north_m + (b.north_m - a.north_m) * t,
+                            );
+                            check_land_clear(&mut collisions, npc.id, pt);
+                        }
+                        // Ensure patrol paths don't walk through closed yard fence walls
+                        for yard in &settlement.yards {
+                            let n = yard.corners.len();
+                            for side in 0..n {
+                                if side == yard.gate_side {
+                                    continue;
+                                }
+                                let c = yard.corners[side];
+                                let d = yard.corners[(side + 1) % n];
+                                if segs_intersect(a, b, c, d) {
+                                    collisions.push(format!(
+                                        "NPC {} segment ({:.1},{:.1})->({:.1},{:.1}) crosses fenced yard {} wall {}",
+                                        npc.id, a.east_m, a.north_m, b.east_m, b.north_m, yard.id, side
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                NpcBehavior::BoatLoop { waypoints, .. } => {
+                    for i in 0..waypoints.len() {
+                        let a = waypoints[i];
+                        let b = waypoints[(i + 1) % waypoints.len()];
+                        for step in 0..=8 {
+                            let t = step as f32 / 8.0;
+                            let pt = MapPoint::new(
+                                a.east_m + (b.east_m - a.east_m) * t,
+                                a.north_m + (b.north_m - a.north_m) * t,
+                            );
+                            for boat in &waterfront.boats {
+                                if pt.distance_to(boat.center) < 3.2 {
+                                    collisions.push(format!(
+                                        "Boat NPC {} at ({:.1}, {:.1}) collides with static boat {} at ({:.1}, {:.1})",
+                                        npc.id, pt.east_m, pt.north_m, boat.id, boat.center.east_m, boat.center.north_m
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            collisions.is_empty(),
+            "NPC obstacle collisions:\n{}",
+            collisions.join("\n")
+        );
+    }
+
+    #[test]
+    fn evaluates_patrol_pose_with_pause_dwell_and_smooth_facing_yaw() {
+        let waypoints = [
+            MapPoint::new(0.0, 0.0),
+            MapPoint::new(10.0, 0.0),
+            MapPoint::new(10.0, 10.0),
+        ];
+        // Moving +East (+X in Bevy) at 2 m/s with 1.5 s pause -> at t=2.5s we are halfway along seg 0
+        let (p_east, yaw_east, moving_1) = evaluate_patrol_pose(&waypoints, 2.0, 1.5, 2.5);
+        assert!(moving_1);
+        assert!((p_east.east_m - 5.0).abs() < 0.05);
+        assert!(p_east.north_m.abs() < 0.05);
+        assert!((yaw_east - std::f32::consts::FRAC_PI_2).abs() < 0.05);
+
+        // Pausing at (10, 0) during t in [5.0, 6.5]
+        let (p_pause, _yaw_pause, moving_pause) = evaluate_patrol_pose(&waypoints, 2.0, 1.5, 5.5);
+        assert!(!moving_pause);
+        assert!((p_pause.east_m - 10.0).abs() < 0.05);
+        assert!(p_pause.north_m.abs() < 0.05);
+
+        // Moving +North (-Z in Bevy) along seg 1 -> at t=9.0s (5.0 + 1.5 + 2.5) we are at (10, 5)
+        let (p_north, yaw_north, moving_2) = evaluate_patrol_pose(&waypoints, 2.0, 1.5, 9.0);
+        assert!(moving_2);
+        assert!((p_north.east_m - 10.0).abs() < 0.05);
+        assert!((p_north.north_m - 5.0).abs() < 0.05);
+        assert!((yaw_north.abs() - std::f32::consts::PI).abs() < 0.05);
+    }
+
+    #[test]
+    fn resolves_drop_in_npc_glb_override_when_present() {
+        let tmp = std::env::temp_dir().join("szurpily_npc_override_test");
+        let dir = tmp.join("models/npcs");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("blacksmith.glb"), b"glTF").unwrap();
+
+        assert_eq!(
+            resolve_npc_override(&tmp, NpcRole::Blacksmith).as_deref(),
+            Some("models/npcs/blacksmith.glb")
+        );
+        assert_eq!(resolve_npc_override(&tmp, NpcRole::Merchant), None);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

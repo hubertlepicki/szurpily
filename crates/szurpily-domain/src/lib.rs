@@ -5,6 +5,7 @@ pub mod canal;
 pub mod coordinates;
 pub mod forest;
 pub mod hillfort;
+pub mod npcs;
 pub mod presets;
 pub mod props;
 pub mod settlement;
