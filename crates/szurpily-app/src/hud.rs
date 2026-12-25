@@ -18,7 +18,10 @@ pub struct HudZoneText;
 #[derive(Component)]
 pub struct HudModeText;
 
-pub fn setup_explorer_hud(mut commands: Commands) {
+pub fn setup_explorer_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
+    // Load full-Latin Noto Sans so Polish diacritics (ą ć ę ł ń ó ś ź ż) render cleanly in HUD.
+    let font: Handle<Font> = asset_server.load("fonts/NotoSans-Regular.ttf");
+
     commands
         .spawn((
             Name::new("Explorer HUD Overlay"),
@@ -39,6 +42,7 @@ pub fn setup_explorer_hud(mut commands: Commands) {
             parent.spawn((
                 Text::new("SZURPIŁY · 1270 AD"),
                 TextFont {
+                    font: font.clone().into(),
                     font_size: FontSize::Px(16.0),
                     ..default()
                 },
@@ -48,6 +52,7 @@ pub fn setup_explorer_hud(mut commands: Commands) {
                 HudZoneText,
                 Text::new("Góra Zamkowa & Settlement Complex"),
                 TextFont {
+                    font: font.clone().into(),
                     font_size: FontSize::Px(14.0),
                     ..default()
                 },
@@ -57,6 +62,7 @@ pub fn setup_explorer_hud(mut commands: Commands) {
                 HudModeText,
                 Text::new("Mode: Free-Fly"),
                 TextFont {
+                    font: font.clone().into(),
                     font_size: FontSize::Px(12.0),
                     ..default()
                 },
@@ -65,6 +71,7 @@ pub fn setup_explorer_hud(mut commands: Commands) {
             parent.spawn((
                 Text::new("WASD move · Shift sprint · Drag look · F walk/fly · 1-9/0 views · H HUD"),
                 TextFont {
+                    font: font.into(),
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },

@@ -374,10 +374,11 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
                 waypoints: vec![
                     MapPoint::new(-114.0, -34.0),
                     MapPoint::new(-100.0, -14.0),
-                    MapPoint::new(-91.0, -2.0),
-                    MapPoint::new(-90.0, 12.0),
+                    MapPoint::new(-90.5, -2.0),
+                    MapPoint::new(-89.5, 12.0),
                     MapPoint::new(-86.0, 18.0),
-                    MapPoint::new(-92.0, 2.0),
+                    MapPoint::new(-90.0, 2.0),
+                    MapPoint::new(-100.0, -14.0),
                 ],
                 speed_m_s: 1.15,
                 pause_secs: 2.0,
@@ -574,7 +575,7 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
             dialogue: DialogueHook {
                 topic_id: "podgrodzie_harvest",
                 interaction_radius_m: 2.8,
-                greeting_hint: "Returning from the barley and rye strips south of Podgrodzie.",
+                greeting_hint: "Bringing flax bundles along the western Noble Zagroda boardwalk.",
             },
             attire: PeriodAttire {
                 tunic_rgb: [0.46, 0.42, 0.28],
@@ -587,10 +588,10 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
             },
             behavior: NpcBehavior::PatrolLoop {
                 waypoints: vec![
-                    MapPoint::new(-158.0, -178.0),
-                    MapPoint::new(-132.0, -184.0),
-                    MapPoint::new(-120.0, -180.0),
-                    MapPoint::new(-146.0, -184.0),
+                    MapPoint::new(-142.0, -29.0),
+                    MapPoint::new(-128.0, -34.0),
+                    MapPoint::new(-115.0, -40.0),
+                    MapPoint::new(-128.0, -34.0),
                 ],
                 speed_m_s: 1.20,
                 pause_secs: 2.0,
@@ -948,10 +949,10 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
                     MapPoint::new(-117.0, -38.0),
                     MapPoint::new(-102.0, -14.0),
                     MapPoint::new(-91.0, -2.0),
-                    MapPoint::new(-88.0, 14.0),
+                    MapPoint::new(-89.0, 14.0),
                     MapPoint::new(-76.0, 34.0),
-                    MapPoint::new(-88.0, 10.0),
-                    MapPoint::new(-92.0, -4.0),
+                    MapPoint::new(-90.0, 14.0),
+                    MapPoint::new(-91.0, -4.0),
                     MapPoint::new(-106.0, -20.0),
                     MapPoint::new(-117.0, -38.0),
                     MapPoint::new(-120.5, -54.0),
@@ -989,12 +990,12 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
             },
             behavior: NpcBehavior::PatrolLoop {
                 waypoints: vec![
-                    MapPoint::new(-238.0, -48.0),
-                    MapPoint::new(-252.0, -58.0),
-                    MapPoint::new(-256.0, -96.0),
-                    MapPoint::new(-248.0, -132.0),
-                    MapPoint::new(-238.0, -110.0),
-                    MapPoint::new(-236.0, -76.0),
+                    MapPoint::new(-190.0, -30.0),
+                    MapPoint::new(-206.0, -14.0),
+                    MapPoint::new(-224.0, -12.0),
+                    MapPoint::new(-234.0, -24.0),
+                    MapPoint::new(-218.0, -32.0),
+                    MapPoint::new(-198.0, -34.0),
                 ],
                 speed_m_s: 3.6,
                 pause_secs: 0.0,
@@ -1064,12 +1065,12 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
             },
             behavior: NpcBehavior::PatrolLoop {
                 waypoints: vec![
-                    MapPoint::new(138.0, 174.0),
-                    MapPoint::new(178.0, 174.0),
-                    MapPoint::new(218.0, 178.0),
-                    MapPoint::new(212.0, 148.0),
-                    MapPoint::new(176.0, 146.0),
-                    MapPoint::new(136.0, 152.0),
+                    MapPoint::new(136.0, 178.0),
+                    MapPoint::new(168.0, 178.0),
+                    MapPoint::new(198.0, 176.0),
+                    MapPoint::new(194.0, 171.0),
+                    MapPoint::new(164.0, 170.0),
+                    MapPoint::new(138.0, 171.0),
                 ],
                 speed_m_s: 3.2,
                 pause_secs: 0.0,
@@ -1744,14 +1745,38 @@ mod tests {
                     ));
                 }
             }
-            // Parked wooden carts (2.15 x 1.24 m)
+            // Parked wooden carts (bed 2.15 x 1.24 m + pull shafts to +2.35 m and wheels ±0.82 m)
             for p in &props.props {
                 if p.kind == crate::props::PropKind::WoodenCart
-                    && point_inside_obb(pt, p.point, p.yaw_rad, 2.2, 1.3)
+                    && point_inside_obb(pt, p.point, p.yaw_rad, 3.6, 1.8)
                 {
                     collisions.push(format!(
                         "NPC {npc_id} at ({:.1}, {:.1}) clips wooden cart at ({:.1}, {:.1})",
                         pt.east_m, pt.north_m, p.point.east_m, p.point.north_m
+                    ));
+                }
+            }
+            // No NPC walking or riding across standing grain crop fields (including boundary rails)
+            for field in &settlement.crop_fields {
+                if point_inside_obb(
+                    pt,
+                    field.center,
+                    field.yaw_rad,
+                    field.width_m + 0.6,
+                    field.depth_m + 0.6,
+                ) {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) walks across crop field at ({:.1}, {:.1})",
+                        pt.east_m, pt.north_m, field.center.east_m, field.center.north_m
+                    ));
+                }
+            }
+            // No NPC walking or riding across sacred Mosiężysko cremation stone rings
+            for ring in &settlement.cremation_settings {
+                if pt.distance_to(ring.center) < ring.radius_m + 1.5 {
+                    collisions.push(format!(
+                        "NPC {npc_id} at ({:.1}, {:.1}) crosses Mosiężysko cremation ring at ({:.1}, {:.1})",
+                        pt.east_m, pt.north_m, ring.center.east_m, ring.center.north_m
                     ));
                 }
             }
@@ -1783,8 +1808,9 @@ mod tests {
                     for i in 0..waypoints.len() {
                         let a = waypoints[i];
                         let b = waypoints[(i + 1) % waypoints.len()];
-                        for step in 0..=8 {
-                            let t = step as f32 / 8.0;
+                        let steps = ((a.distance_to(b) / 0.45).ceil() as usize).max(8);
+                        for step in 0..=steps {
+                            let t = step as f32 / steps as f32;
                             let pt = MapPoint::new(
                                 a.east_m + (b.east_m - a.east_m) * t,
                                 a.north_m + (b.north_m - a.north_m) * t,
@@ -1814,8 +1840,9 @@ mod tests {
                     for i in 0..waypoints.len() {
                         let a = waypoints[i];
                         let b = waypoints[(i + 1) % waypoints.len()];
-                        for step in 0..=8 {
-                            let t = step as f32 / 8.0;
+                        let steps = ((a.distance_to(b) / 0.45).ceil() as usize).max(8);
+                        for step in 0..=steps {
+                            let t = step as f32 / steps as f32;
                             let pt = MapPoint::new(
                                 a.east_m + (b.east_m - a.east_m) * t,
                                 a.north_m + (b.north_m - a.north_m) * t,
