@@ -3,9 +3,7 @@ use bevy::{
     camera::Exposure,
     input::mouse::AccumulatedMouseMotion,
     light::AtmosphereEnvironmentMapLight,
-    pbr::{
-        AtmosphereSettings, ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion,
-    },
+    pbr::{AtmosphereSettings, DistanceFog, FogFalloff},
     post_process::bloom::Bloom,
     prelude::*,
     render::view::Tonemapping,
@@ -53,14 +51,12 @@ pub fn spawn_camera_components(
     Transform,
     Msaa,
     Fxaa,
-    ScreenSpaceAmbientOcclusion,
     AtmosphereSettings,
     AtmosphereEnvironmentMapLight,
     DistanceFog,
     Exposure,
     Tonemapping,
     Bloom,
-    ContactShadows,
     ExplorerCamera,
 ) {
     let transform = preset_transform(preset);
@@ -77,8 +73,13 @@ pub fn spawn_camera_components(
         transform,
         Msaa::Off,
         Fxaa::default(),
-        ScreenSpaceAmbientOcclusion::default(),
-        AtmosphereSettings::default(),
+        AtmosphereSettings {
+            sky_view_lut_size: UVec2::new(192, 96),
+            aerial_view_lut_size: UVec3::new(16, 16, 16),
+            sky_view_lut_samples: 8,
+            aerial_view_lut_samples: 6,
+            ..default()
+        },
         AtmosphereEnvironmentMapLight {
             intensity: 1.5,
             ..default()
@@ -95,7 +96,6 @@ pub fn spawn_camera_components(
         Exposure { ev100: 13.0 },
         Tonemapping::AcesFitted,
         Bloom::NATURAL,
-        ContactShadows::default(),
         ExplorerCamera {
             yaw,
             pitch,

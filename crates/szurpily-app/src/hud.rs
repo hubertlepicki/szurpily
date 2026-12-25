@@ -1,4 +1,7 @@
-use bevy::prelude::*;
+use bevy::{
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    prelude::*,
+};
 use szurpily_domain::{
     coordinates::{WorldPoint, world_to_map},
     props::zone_name_at,
@@ -73,6 +76,7 @@ pub fn setup_explorer_hud(mut commands: Commands) {
 pub fn update_explorer_hud(
     keys: Res<ButtonInput<KeyCode>>,
     terrain: Res<TerrainResource>,
+    diagnostics: Res<DiagnosticsStore>,
     cameras: Query<(&Transform, &ExplorerCamera)>,
     mut root: Query<&mut Visibility, With<HudOverlayRoot>>,
     mut zone_texts: Query<&mut Text, (With<HudZoneText>, Without<HudModeText>)>,
@@ -102,8 +106,12 @@ pub fn update_explorer_hud(
     }
     if let Ok(mut text) = mode_texts.single_mut() {
         let mode = if ctrl.free_fly { "Free-Fly" } else { "Ground Walk" };
+        let fps = diagnostics
+            .get(&FrameTimeDiagnosticsPlugin::FPS)
+            .and_then(|d| d.smoothed())
+            .unwrap_or(0.0);
         **text = format!(
-            "Mode: {mode} · E {:.0}m  N {:.0}m  Y {:.1}m",
+            "Mode: {mode} · {fps:.0} FPS · E {:.0}m  N {:.0}m  Y {:.1}m",
             map_pt.east_m, map_pt.north_m, tf.translation.y
         );
     }

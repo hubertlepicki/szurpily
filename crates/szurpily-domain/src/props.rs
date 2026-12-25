@@ -84,18 +84,15 @@ pub fn resolve_prop_asset(assets_dir: &Path, kind: PropKind) -> PropAssetSource 
     }
 
     match kind {
-        PropKind::WickerBasket => PropAssetSource::Cc0Gltf {
-            rel_path: "cc0/models/wicker_basket_01/wicker_basket_01.gltf".to_string(),
-            scale: 1.05,
-            y_offset_m: 0.0,
-        },
         PropKind::CeramicPot => PropAssetSource::Cc0Gltf {
             rel_path: "cc0/models/ceramic_pot/ceramic_pot.gltf".to_string(),
             scale: 1.25,
             y_offset_m: 0.0,
         },
-        // Medieval oak-stave barrels with iron hoops (Poly Haven barrel_01 is a modern steel oil drum)
+        // Lightweight PBR parametric props (Poly Haven barrel_01 is a modern steel drum;
+        // wicker_basket_01 is 22k tris per instance which hurts Vega iGPU frame rate)
         PropKind::Barrel
+        | PropKind::WickerBasket
         | PropKind::DugoutCanoe
         | PropKind::WoodenCart
         | PropKind::GrainSack
@@ -415,10 +412,10 @@ mod tests {
             "expected custom .glb override, got {overridden:?}"
         );
 
-        let basket = resolve_prop_asset(&tmp, PropKind::WickerBasket);
+        let pot = resolve_prop_asset(&tmp, PropKind::CeramicPot);
         assert!(
-            matches!(basket, PropAssetSource::Cc0Gltf { .. }),
-            "expected CC0 glTF fallback for WickerBasket, got {basket:?}"
+            matches!(pot, PropAssetSource::Cc0Gltf { .. }),
+            "expected CC0 glTF fallback for CeramicPot, got {pot:?}"
         );
 
         let barrel = resolve_prop_asset(&tmp, PropKind::Barrel);

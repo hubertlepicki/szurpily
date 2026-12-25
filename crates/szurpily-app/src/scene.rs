@@ -1,7 +1,7 @@
 use bevy::{
     light::{
-        Atmosphere, CascadeShadowConfigBuilder, SunDisk, atmosphere::ScatteringMedium,
-        light_consts::lux,
+        Atmosphere, CascadeShadowConfigBuilder, DirectionalLightShadowMap, SunDisk,
+        atmosphere::ScatteringMedium, light_consts::lux,
     },
     prelude::*,
 };
@@ -10,6 +10,9 @@ pub fn setup_baltic_atmosphere_and_sun(
     mut commands: Commands,
     mut scattering_mediums: ResMut<Assets<ScatteringMedium>>,
 ) {
+    // Power-of-two 1024x1024 shadow map (4x fewer shadow texels than 2048x2048) tuned for AMD Radeon Vega iGPU
+    commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
+
     let earth_medium = scattering_mediums.add(ScatteringMedium::earth(256, 256));
     let mut atmosphere = Atmosphere::earth(earth_medium);
     atmosphere.ground_albedo = Vec3::new(0.11, 0.17, 0.14);
@@ -30,11 +33,11 @@ pub fn setup_baltic_atmosphere_and_sun(
         SunDisk::EARTH,
         Transform::from_translation(-sun_dir * 800.0).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder {
-            num_cascades: 4,
+            num_cascades: 3,
             minimum_distance: 0.5,
-            maximum_distance: 900.0,
-            first_cascade_far_bound: 28.0,
-            overlap_proportion: 0.25,
+            maximum_distance: 360.0,
+            first_cascade_far_bound: 24.0,
+            overlap_proportion: 0.20,
         }
         .build(),
     ));

@@ -80,6 +80,7 @@ pub fn spawn_micro_props_and_smoke(
     let canoe_meshes = build_dugout_canoe_meshes(&mut meshes);
     let cart_meshes = build_wooden_cart_meshes(&mut meshes);
     let barrel_meshes = build_medieval_oak_barrel_meshes(&mut meshes);
+    let basket_mesh = meshes.add(build_wicker_basket_mesh());
     let sack_mesh = meshes.add(build_grain_sack_mesh());
     let charcoal_mesh = meshes.add(build_charcoal_heap_mesh());
     let smoke_card_mesh = meshes.add(build_crossed_smoke_card_mesh());
@@ -197,6 +198,17 @@ pub fn spawn_micro_props_and_smoke(
                         commands.entity(root).add_child(child);
                     }
                 }
+                PropKind::WickerBasket => {
+                    commands.spawn((
+                        Name::new("Woven Wicker Basket"),
+                        Mesh3d(basket_mesh.clone()),
+                        MeshMaterial3d(mats.thatch.clone()),
+                        Transform::from_translation(pos)
+                            .with_rotation(rot)
+                            .with_scale(Vec3::splat(prop.scale)),
+                        NotShadowCaster,
+                    ));
+                }
                 PropKind::GrainSack => {
                     commands.spawn((
                         Name::new("Woven Grain Sack"),
@@ -205,6 +217,7 @@ pub fn spawn_micro_props_and_smoke(
                         Transform::from_translation(pos)
                             .with_rotation(rot)
                             .with_scale(Vec3::splat(prop.scale)),
+                        NotShadowCaster,
                     ));
                 }
                 PropKind::CharcoalHeap => {
@@ -464,6 +477,21 @@ fn build_wooden_cart_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Handle<
         meshes.add(planks.build()),
         meshes.add(sacks.build()),
     )
+}
+
+fn build_wicker_basket_mesh() -> Mesh {
+    let mut b = MetricMeshBuilder::new();
+    let profile = [
+        (0.20_f32, 0.0_f32),
+        (0.26, 0.14),
+        (0.32, 0.42),
+        (0.35, 0.48),
+        (0.31, 0.48),
+        (0.26, 0.12),
+        (0.01, 0.10),
+    ];
+    b.add_lathe(Vec3::ZERO, &profile, 10, 0.8);
+    b.build()
 }
 
 fn build_grain_sack_mesh() -> Mesh {
