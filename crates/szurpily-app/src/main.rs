@@ -16,6 +16,7 @@ mod settlement;
 mod terrain_builder;
 mod terrain_material;
 mod water_material;
+mod waterfront;
 
 use std::{process::ExitCode, time::Duration};
 
@@ -46,6 +47,7 @@ use crate::{
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
     terrain_material::SzurpilyTerrainMaterial,
     water_material::{SzurpilyWaterMaterial, animate_water_system},
+    waterfront::spawn_waterfront_fisheries,
 };
 
 fn main() -> ExitCode {
@@ -115,6 +117,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_hillfort_and_bridge,
                         spawn_full_1270_settlement,
                         spawn_micro_props_and_smoke,
+                        spawn_waterfront_fisheries,
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -173,6 +176,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_hillfort_and_bridge,
                         spawn_full_1270_settlement,
                         spawn_micro_props_and_smoke,
+                        spawn_waterfront_fisheries,
                     )
                         .chain(),
                     setup_headless_camera,
