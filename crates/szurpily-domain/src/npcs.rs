@@ -21,6 +21,7 @@ pub enum NpcRole {
     RetinueWarrior,
     MountedWarrior,
     Villager,
+    Child,
     FishermanPier,
     FishermanNet,
     FishermanBoat,
@@ -38,6 +39,7 @@ impl NpcRole {
             Self::RetinueWarrior => "retinue_warrior",
             Self::MountedWarrior => "mounted_warrior",
             Self::Villager => "villager",
+            Self::Child => "child",
             Self::FishermanPier => "fisherman_pier",
             Self::FishermanNet => "fisherman_net",
             Self::FishermanBoat => "fisherman_boat",
@@ -85,6 +87,59 @@ pub enum WorkKind {
     FishingWithRod,
     HaulingNets,
     TendingBeehives,
+    ChildChores,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ElevatedDeck {
+    /// Sloped rampart fighting-gallery walkway matching `spawn_rampart_ring`'s ~4.2 m piecewise chord.
+    RampartGallery {
+        span_a: MapPoint,
+        span_b: MapPoint,
+        total_height_m: f32,
+    },
+    /// Level watchtower lookout platform (`sampler.world_y(tower_center) + deck_offset_m`).
+    WatchtowerPlatform {
+        tower_center: MapPoint,
+        deck_offset_m: f32,
+    },
+}
+
+impl ElevatedDeck {
+    pub fn surface_y(&self, sampler: &TerrainSampler, pt: MapPoint) -> f32 {
+        match *self {
+            Self::RampartGallery {
+                span_a,
+                span_b,
+                total_height_m,
+            } => {
+                let de = span_b.east_m - span_a.east_m;
+                let dn = span_b.north_m - span_a.north_m;
+                let len = de.hypot(dn).max(1e-4);
+                let t = (((pt.east_m - span_a.east_m) * de + (pt.north_m - span_a.north_m) * dn)
+                    / (len * len))
+                    .clamp(0.0, 1.0);
+                let steps = (len / 4.2).ceil().max(1.0) as usize;
+                let sf = (t * steps as f32).min(steps as f32 - 1e-4);
+                let s = (sf.floor() as usize).min(steps - 1);
+                let t0 = s as f32 / steps as f32;
+                let t1 = (s + 1) as f32 / steps as f32;
+                let u = ((t - t0) / (t1 - t0).max(1e-4)).clamp(0.0, 1.0);
+                let p0 = MapPoint::new(span_a.east_m + de * t0, span_a.north_m + dn * t0);
+                let p1 = MapPoint::new(span_a.east_m + de * t1, span_a.north_m + dn * t1);
+                let y0 = sampler.world_y(p0);
+                let y1 = sampler.world_y(p1);
+                let seg_len = p0.distance_to(p1).max(1e-4);
+                let slope_pitch = ((y1 - y0) / seg_len).atan();
+                // Exact top of `spawn_rampart_ring` 0.18 m plank deck centered at deck_y + 0.08
+                y0 + (y1 - y0) * u + total_height_m + 0.08 + 0.09 / slope_pitch.cos().max(0.7)
+            }
+            Self::WatchtowerPlatform {
+                tower_center,
+                deck_offset_m,
+            } => sampler.world_y(tower_center) + deck_offset_m,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -98,6 +153,17 @@ pub enum NpcBehavior {
         waypoints: Vec<MapPoint>,
         speed_m_s: f32,
         pause_secs: f32,
+    },
+    ElevatedWatch {
+        station: MapPoint,
+        facing_yaw: f32,
+        deck: ElevatedDeck,
+    },
+    ElevatedPatrol {
+        waypoints: Vec<MapPoint>,
+        speed_m_s: f32,
+        pause_secs: f32,
+        deck: ElevatedDeck,
     },
     BoatLoop {
         waypoints: Vec<MapPoint>,
@@ -127,6 +193,17 @@ pub struct NpcActor {
     pub phase_offset: f32,
 }
 
+impl NpcActor {
+    /// Body scale factor (`1.0` for adults; `0.62..=0.74` for children of varying ages).
+    pub fn body_scale(&self) -> f32 {
+        if self.role == NpcRole::Child {
+            0.62 + (self.phase_offset.abs().fract()) * 0.12
+        } else {
+            1.0
+        }
+    }
+}
+
 /// Checks if a drop-in `.glb` character model exists at `assets/models/npcs/<role_slug>.glb`.
 pub fn resolve_npc_override(assets_dir: &Path, role: NpcRole) -> Option<String> {
     let rel = format!("models/npcs/{}.glb", role.override_slug());
@@ -137,7 +214,7 @@ pub fn resolve_npc_override(assets_dir: &Path, role: NpcRole) -> Option<String> 
     }
 }
 
-pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
+pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let default_bay = [0.36, 0.22, 0.13];
 
     let mut npcs = vec![
@@ -1475,6 +1552,610 @@ pub fn plan_npcs(_sampler: &TerrainSampler) -> Vec<NpcActor> {
         phase_offset: 2.3,
     });
 
+    // =========================================================================
+    // 7. WALL & WATCHTOWER GUARDS (Góra Zamkowa Lower & Upper Galleries, Watchtowers, Site 12)
+    // =========================================================================
+    let hillfort = crate::hillfort::plan_hillfort();
+    let settlement = crate::settlement::plan_settlement(sampler);
+    let marks = crate::coordinates::landmarks();
+
+    let span_lerp = |s: &crate::hillfort::RampartSpan, t: f32| {
+        MapPoint::new(
+            s.a.east_m + (s.b.east_m - s.a.east_m) * t,
+            s.a.north_m + (s.b.north_m - s.a.north_m) * t,
+        )
+    };
+    let outward_yaw = |pt: MapPoint, interior: MapPoint| {
+        let dx = pt.east_m - interior.east_m;
+        let dz = -(pt.north_m - interior.north_m);
+        dx.atan2(dz)
+    };
+
+    let guard_attire = |tunic_rgb: [f32; 3], cloak_rgb: Option<[f32; 3]>, mail: bool| PeriodAttire {
+        tunic_rgb,
+        cloak_rgb,
+        trousers_rgb: [0.22, 0.20, 0.17],
+        headgear: HeadgearKind::ConicalHelmet,
+        has_mail_hauberk: mail,
+        has_beard: true,
+        carried_item: CarriedItem::SpearAndShield,
+    };
+
+    // Helper to pick the rampart span nearest a target landmark coordinate
+    let nearest_span = |spans: &[crate::hillfort::RampartSpan], target: MapPoint| {
+        spans
+            .iter()
+            .min_by(|a, b| {
+                let ma = span_lerp(a, 0.5).distance_to(target);
+                let mb = span_lerp(b, 0.5).distance_to(target);
+                ma.total_cmp(&mb)
+            })
+            .copied()
+    };
+
+    let mut push_wall_guard = |spans: &[crate::hillfort::RampartSpan],
+                               id: &'static str,
+                               name: &'static str,
+                               role: NpcRole,
+                               district: &'static str,
+                               topic_id: &'static str,
+                               greeting: &'static str,
+                               hint: MapPoint,
+                               patrol: bool,
+                               attire: PeriodAttire,
+                               phase: f32| {
+        if let Some(span) = nearest_span(spans, hint) {
+            let deck = ElevatedDeck::RampartGallery {
+                span_a: span.a,
+                span_b: span.b,
+                total_height_m: span.base_height_m + span.crown_extra_m,
+            };
+            let mid = span_lerp(&span, 0.5);
+            let behavior = if patrol && span.a.distance_to(span.b) >= 4.0 {
+                NpcBehavior::ElevatedPatrol {
+                    waypoints: vec![span_lerp(&span, 0.20), span_lerp(&span, 0.80)],
+                    speed_m_s: 1.05,
+                    pause_secs: 2.3,
+                    deck,
+                }
+            } else {
+                NpcBehavior::ElevatedWatch {
+                    station: mid,
+                    facing_yaw: outward_yaw(mid, marks.summit),
+                    deck,
+                }
+            };
+            npcs.push(NpcActor {
+                id,
+                display_name: name,
+                role,
+                faction: NpcFaction::Yotvingian,
+                district,
+                dialogue: DialogueHook {
+                    topic_id,
+                    interaction_radius_m: 3.5,
+                    greeting_hint: greeting,
+                },
+                attire,
+                behavior,
+                mounted: false,
+                horse_coat_rgb: default_bay,
+                phase_offset: phase,
+            });
+        }
+    };
+
+    // Lower rampart fighting-gallery sentries & wall patrols
+    let lower_posts: &[(&'static str, &'static str, MapPoint, bool, f32)] = &[
+        ("wall-guard-lower-south-west", "Tautvydas (South Wall Sentry)", MapPoint::new(-38.0, 140.0), true, 0.4),
+        ("wall-guard-lower-south-east", "Rimgaudas (Bridgehead Wall Guard)", MapPoint::new(8.0, 120.0), false, 1.8),
+        ("wall-guard-lower-west", "Narimantas (Kluczysko Wall Patrol)", MapPoint::new(-60.0, 237.0), true, 3.1),
+        ("wall-guard-lower-se-gate", "Butvydas (SE Gate Wall Sentry)", MapPoint::new(94.0, 182.0), false, 4.5),
+        ("wall-guard-lower-north", "Žvelgaitis (North Rampart Sentry)", MapPoint::new(10.0, 310.0), true, 5.7),
+    ];
+    for &(id, name, hint, patrol, phase) in lower_posts {
+        push_wall_guard(
+            &hillfort.lower_spans,
+            id,
+            name,
+            NpcRole::Guard,
+            "Góra Zamkowa — Lower Rampart Gallery",
+            "lower_wall_watch_1270",
+            "Watching the canal bridge and approaches from the timber gallery.",
+            hint,
+            patrol,
+            guard_attire([0.46, 0.22, 0.18], Some([0.24, 0.28, 0.22]), true),
+            phase,
+        );
+    }
+
+    // Upper rampart fighting-gallery sentries & patrols (each inherits its span's true crown_extra_m)
+    let upper_posts: &[(&'static str, &'static str, MapPoint, bool, f32)] = &[
+        ("wall-guard-upper-south", "Vaišvilkas (Upper South Rampart)", MapPoint::new(10.0, 198.0), true, 0.9),
+        ("wall-guard-upper-ne-left", "Karijotas (Upper NE Gate Flank)", MapPoint::new(48.0, 240.0), false, 2.4),
+        ("wall-guard-upper-west", "Girdenis (Upper West Crest)", MapPoint::new(-16.0, 232.0), true, 3.8),
+    ];
+    for &(id, name, hint, patrol, phase) in upper_posts {
+        push_wall_guard(
+            &hillfort.upper_spans,
+            id,
+            name,
+            NpcRole::RetinueWarrior,
+            "Góra Zamkowa — Upper Rampart Gallery",
+            "upper_wall_watch_1270",
+            "Guarding the inner citadel rampart above the majdan.",
+            hint,
+            patrol,
+            guard_attire([0.56, 0.16, 0.14], Some([0.22, 0.20, 0.24]), true),
+            phase,
+        );
+    }
+
+    // Site 12 Eastern Frontier Rampart guards
+    let site12_posts: &[(&'static str, &'static str, MapPoint, f32)] = &[
+        ("wall-guard-site12-south", "Tautvilas (Site 12 South Wall)", MapPoint::new(263.0, 178.0), 1.2),
+        ("wall-guard-site12-north", "Mantvydas (Site 12 North Wall)", MapPoint::new(267.0, 222.0), 4.1),
+    ];
+    for &(id, name, hint, phase) in site12_posts {
+        push_wall_guard(
+            &settlement.site12_rampart.spans,
+            id,
+            name,
+            NpcRole::Guard,
+            "Site 12 Eastern Rampart",
+            "site12_wall_watch_1270",
+            "Watching the eastern isthmus between Szurpiły and Jegłówek.",
+            hint,
+            true,
+            guard_attire([0.34, 0.30, 0.20], Some([0.24, 0.22, 0.18]), false),
+            phase,
+        );
+    }
+
+    // Watchtower platform lookouts resolved directly from placed watchtower centers, facing outward
+    let find_tower = |id: &str, fallback: MapPoint| {
+        settlement
+            .buildings
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| b.center)
+            .unwrap_or(fallback)
+    };
+    let jeglowek_tower = find_tower("watchtower-jeglowek-island", marks.jeglowek_watchtower_island);
+    let eastern_ridge_tower = find_tower("watchtower-eastern-ridge", MapPoint::new(255.0, 322.0));
+
+    let tower_lookouts: &[(&'static str, &'static str, MapPoint, (f32, f32), f32)] = &[
+        (
+            "tower-guard-majdan-south",
+            "Gediminas (Majdan Signal Lookout)",
+            hillfort.majdan_watchtower,
+            (0.95, -0.85),
+            0.6,
+        ),
+        (
+            "tower-guard-majdan-north",
+            "Šarūnas (Majdan Beacon Keeper)",
+            hillfort.majdan_watchtower,
+            (-0.90, 0.90),
+            3.3,
+        ),
+        (
+            "tower-guard-jeglowek-island",
+            "Vytenis (Jegłówek Island Watch)",
+            jeglowek_tower,
+            (0.85, -0.75),
+            2.1,
+        ),
+        (
+            "tower-guard-eastern-ridge",
+            "Butegeidis (Eastern Ridge Watch)",
+            eastern_ridge_tower,
+            (0.85, -0.85),
+            5.0,
+        ),
+    ];
+    for &(id, name, tower_center, (oe, on), phase) in tower_lookouts {
+        let station = MapPoint::new(tower_center.east_m + oe, tower_center.north_m + on);
+        npcs.push(NpcActor {
+            id,
+            display_name: name,
+            role: NpcRole::Guard,
+            faction: NpcFaction::Yotvingian,
+            district: "Watchtower Signal Network",
+            dialogue: DialogueHook {
+                topic_id: "watchtower_beacon_1270",
+                interaction_radius_m: 3.5,
+                greeting_hint: "Ready to light the signal beacon at the first sight of riders.",
+            },
+            attire: guard_attire([0.48, 0.18, 0.15], Some([0.28, 0.22, 0.16]), true),
+            behavior: NpcBehavior::ElevatedWatch {
+                station,
+                facing_yaw: outward_yaw(station, tower_center),
+                deck: ElevatedDeck::WatchtowerPlatform {
+                    tower_center,
+                    deck_offset_m: 6.31,
+                },
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: phase,
+        });
+    }
+
+    // =========================================================================
+    // 8. OUTER MOUNTED HORSE GUARDS PATROLLING OUTSIDE THE WALLS (4 gentle, wide loops)
+    // =========================================================================
+    let outer_cavalry: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], [f32; 3], f32)] = &[
+        (
+            "cavalry-outer-east-site12",
+            "Vykintas (Outer Site 12 Rider)",
+            "Eastern Frontier Outside Site 12",
+            vec![
+                MapPoint::new(288.0, 178.0),
+                MapPoint::new(304.0, 184.0),
+                MapPoint::new(302.0, 200.0),
+                MapPoint::new(288.0, 196.0),
+            ],
+            [0.44, 0.16, 0.14],
+            [0.32, 0.20, 0.12],
+            0.7,
+        ),
+        (
+            "cavalry-outer-hillfort-se",
+            "Kęsgaila (Outer Eastern Patrol)",
+            "Site 3b to Site 12 Outer Meadow",
+            vec![
+                MapPoint::new(232.0, 194.0),
+                MapPoint::new(252.0, 196.0),
+                MapPoint::new(250.0, 212.0),
+                MapPoint::new(230.0, 210.0),
+            ],
+            [0.24, 0.34, 0.22],
+            [0.78, 0.75, 0.70],
+            2.4,
+        ),
+        (
+            "cavalry-outer-west-approaches",
+            "Jaunutis (Outer Western Patrol)",
+            "Podgrodzie Outer Western Perimeter",
+            vec![
+                MapPoint::new(-194.0, -22.0),
+                MapPoint::new(-208.0, -32.0),
+                MapPoint::new(-206.0, -48.0),
+                MapPoint::new(-192.0, -40.0),
+            ],
+            [0.36, 0.26, 0.16],
+            [0.30, 0.18, 0.11],
+            4.2,
+        ),
+        (
+            "cavalry-outer-south-meadow",
+            "Lubartas (Outer Southern Rider)",
+            "Podgrodzie Outer SE Lakeshore",
+            vec![
+                MapPoint::new(-56.0, -158.0),
+                MapPoint::new(-42.0, -162.0),
+                MapPoint::new(-44.0, -178.0),
+                MapPoint::new(-58.0, -172.0),
+            ],
+            [0.52, 0.22, 0.16],
+            [0.76, 0.73, 0.68],
+            5.5,
+        ),
+    ];
+    for (id, name, district, waypoints, tunic, horse_coat, phase) in outer_cavalry {
+        npcs.push(NpcActor {
+            id,
+            display_name: name,
+            role: NpcRole::MountedWarrior,
+            faction: NpcFaction::Yotvingian,
+            district,
+            dialogue: DialogueHook {
+                topic_id: "outer_cavalry_patrol_1270",
+                interaction_radius_m: 4.0,
+                greeting_hint: "Scouting the outer approaches beyond the ramparts on horseback.",
+            },
+            attire: guard_attire(*tunic, Some([0.24, 0.20, 0.16]), true),
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: waypoints.clone(),
+                speed_m_s: 3.3,
+                pause_secs: 0.0,
+            },
+            mounted: true,
+            horse_coat_rgb: *horse_coat,
+            phase_offset: *phase,
+        });
+    }
+
+    // =========================================================================
+    // 9. VILLAGE CHILDREN PLAYING & DOING CHORES (14 kids across all districts)
+    // =========================================================================
+    let playing_children: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], HeadgearKind, f32)] = &[
+        (
+            "child-play-targowisko-1",
+            "Vytautas (Playing Tag)",
+            "Targowisko Market & Craft Quarter",
+            vec![
+                MapPoint::new(-98.0, -16.0),
+                MapPoint::new(-93.5, -11.0),
+                MapPoint::new(-96.0, -5.5),
+                MapPoint::new(-100.5, -11.0),
+            ],
+            [0.64, 0.34, 0.18],
+            HeadgearKind::BareHead,
+            0.22,
+        ),
+        (
+            "child-play-targowisko-2",
+            "Aldona (Chasing Friend)",
+            "Targowisko Market & Craft Quarter",
+            vec![
+                MapPoint::new(-96.0, -5.5),
+                MapPoint::new(-100.5, -11.0),
+                MapPoint::new(-98.0, -16.0),
+                MapPoint::new(-93.5, -11.0),
+            ],
+            [0.58, 0.24, 0.28],
+            HeadgearKind::LinenHeadscarf,
+            1.65,
+        ),
+        (
+            "child-play-podgrodzie-1",
+            "Dovydas (Street Tag)",
+            "Podgrodzie Homesteads",
+            vec![
+                MapPoint::new(-118.0, -48.0),
+                MapPoint::new(-122.0, -56.0),
+                MapPoint::new(-126.0, -64.0),
+                MapPoint::new(-121.0, -54.0),
+            ],
+            [0.34, 0.46, 0.30],
+            HeadgearKind::BareHead,
+            0.48,
+        ),
+        (
+            "child-play-podgrodzie-2",
+            "Laima (Street Tag)",
+            "Podgrodzie Homesteads",
+            vec![
+                MapPoint::new(-126.0, -64.0),
+                MapPoint::new(-121.0, -54.0),
+                MapPoint::new(-118.0, -48.0),
+                MapPoint::new(-122.0, -56.0),
+            ],
+            [0.68, 0.52, 0.24],
+            HeadgearKind::LinenHeadscarf,
+            2.12,
+        ),
+        (
+            "child-play-noble-yard",
+            "Žygis (Nobleman's Son)",
+            "Noble Zagroda Compound",
+            vec![
+                MapPoint::new(-156.0, -23.0),
+                MapPoint::new(-149.0, -26.0),
+                MapPoint::new(-152.0, -32.0),
+                MapPoint::new(-157.0, -29.0),
+            ],
+            [0.54, 0.18, 0.20],
+            HeadgearKind::WoolCap,
+            0.85,
+        ),
+        (
+            "child-play-site3b",
+            "Danutė (Pondside Play)",
+            "Site 3b Eastern Settlement",
+            vec![
+                MapPoint::new(150.0, 224.0),
+                MapPoint::new(146.5, 231.0),
+                MapPoint::new(152.5, 234.0),
+                MapPoint::new(155.0, 227.0),
+            ],
+            [0.38, 0.48, 0.54],
+            HeadgearKind::LinenHeadscarf,
+            3.35,
+        ),
+    ];
+    for (id, name, district, waypoints, tunic, headgear, phase) in playing_children {
+        npcs.push(NpcActor {
+            id,
+            display_name: name,
+            role: NpcRole::Child,
+            faction: NpcFaction::Yotvingian,
+            district,
+            dialogue: DialogueHook {
+                topic_id: "village_children_play_1270",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Laughing and racing friends across the settlement green.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: *tunic,
+                cloak_rgb: None,
+                trousers_rgb: [0.34, 0.29, 0.23],
+                headgear: *headgear,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::None,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: waypoints.clone(),
+                speed_m_s: 2.45,
+                pause_secs: 0.45,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: *phase,
+        });
+    }
+
+    // 8 children doing daily village chores (carrying baskets, feeding chickens, fetching water/firewood)
+    let chore_work_children: &[(&'static str, &'static str, &'static str, MapPoint, f32, [f32; 3], HeadgearKind, CarriedItem, f32)] = &[
+        (
+            "child-chore-chickens-mkt",
+            "Rasa (Feeding Market Chickens)",
+            "Targowisko Market & Craft Quarter",
+            MapPoint::new(-103.0, -21.0),
+            0.85,
+            [0.52, 0.36, 0.26],
+            HeadgearKind::LinenHeadscarf,
+            CarriedItem::WovenBasket,
+            0.31,
+        ),
+        (
+            "child-chore-smithy-helper",
+            "Kęstis (Smithy Bellows Boy)",
+            "Targowisko Market & Craft Quarter",
+            MapPoint::new(-78.5, 24.5),
+            1.15,
+            [0.36, 0.31, 0.25],
+            HeadgearKind::BareHead,
+            CarriedItem::None,
+            1.74,
+        ),
+        (
+            "child-chore-potter-clay",
+            "Eglė (Fetching Potter's Clay)",
+            "Targowisko Market & Craft Quarter",
+            MapPoint::new(-110.5, 6.5),
+            -0.75,
+            [0.46, 0.38, 0.28],
+            HeadgearKind::LinenHeadscarf,
+            CarriedItem::WovenBasket,
+            2.58,
+        ),
+        (
+            "child-chore-site3b-water",
+            "Povilas (Drawing Pond Water)",
+            "Site 3b Eastern Settlement",
+            MapPoint::new(155.5, 232.0),
+            0.55,
+            [0.36, 0.44, 0.32],
+            HeadgearKind::WoolCap,
+            CarriedItem::WovenBasket,
+            3.12,
+        ),
+        (
+            "child-chore-podgrodzie-yard",
+            "Giedrė (Sweeping Homestead)",
+            "Podgrodzie Homesteads",
+            MapPoint::new(-112.0, -34.0),
+            -0.45,
+            [0.58, 0.42, 0.26],
+            HeadgearKind::LinenHeadscarf,
+            CarriedItem::WovenBasket,
+            4.67,
+        ),
+    ];
+    for &(id, name, district, station, yaw, tunic, headgear, item, phase) in chore_work_children {
+        npcs.push(NpcActor {
+            id,
+            display_name: name,
+            role: NpcRole::Child,
+            faction: NpcFaction::Yotvingian,
+            district,
+            dialogue: DialogueHook {
+                topic_id: "village_children_chores_1270",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Helping the family with daily chores around the homestead.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: tunic,
+                cloak_rgb: None,
+                trousers_rgb: [0.30, 0.26, 0.21],
+                headgear,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: item,
+            },
+            behavior: NpcBehavior::WorkLoop {
+                station,
+                facing_yaw: yaw,
+                work_kind: WorkKind::ChildChores,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: phase,
+        });
+    }
+
+    let chore_errand_children: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], HeadgearKind, f32)] = &[
+        (
+            "child-errand-boardwalk-north",
+            "Lukas (Grain Basket Errand)",
+            "Podgrodzie Homesteads",
+            vec![
+                MapPoint::new(-114.0, -40.0),
+                MapPoint::new(-100.0, -14.0),
+                MapPoint::new(-93.2, -5.0),
+                MapPoint::new(-91.2, 4.0),
+                MapPoint::new(-93.2, -5.0),
+                MapPoint::new(-100.0, -14.0),
+            ],
+            [0.42, 0.36, 0.24],
+            HeadgearKind::WoolCap,
+            0.55,
+        ),
+        (
+            "child-errand-noble-road",
+            "Aušra (Carrying Linen Bundle)",
+            "Podgrodzie Homesteads",
+            vec![
+                MapPoint::new(-114.0, -40.0),
+                MapPoint::new(-129.0, -34.0),
+                MapPoint::new(-141.0, -29.5),
+                MapPoint::new(-129.0, -34.0),
+            ],
+            [0.62, 0.38, 0.34],
+            HeadgearKind::LinenHeadscarf,
+            1.91,
+        ),
+        (
+            "child-errand-west-podgrodzie",
+            "Tomas (Carrying Kindling)",
+            "Podgrodzie Homesteads",
+            vec![
+                MapPoint::new(-138.0, -96.0),
+                MapPoint::new(-155.0, -84.0),
+                MapPoint::new(-164.0, -64.0),
+                MapPoint::new(-155.0, -84.0),
+            ],
+            [0.36, 0.42, 0.34],
+            HeadgearKind::BareHead,
+            2.83,
+        ),
+    ];
+    for (id, name, district, waypoints, tunic, headgear, phase) in chore_errand_children {
+        npcs.push(NpcActor {
+            id,
+            display_name: name,
+            role: NpcRole::Child,
+            faction: NpcFaction::Yotvingian,
+            district,
+            dialogue: DialogueHook {
+                topic_id: "village_children_chores_1270",
+                interaction_radius_m: 3.0,
+                greeting_hint: "Carrying baskets along the timber boardwalk for mother.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: *tunic,
+                cloak_rgb: None,
+                trousers_rgb: [0.30, 0.26, 0.21],
+                headgear: *headgear,
+                has_mail_hauberk: false,
+                has_beard: false,
+                carried_item: CarriedItem::WovenBasket,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: waypoints.clone(),
+                speed_m_s: 1.25,
+                pause_secs: 1.6,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: *phase,
+        });
+    }
+
     npcs
 }
 
@@ -1687,6 +2368,30 @@ mod tests {
                         }
                     }
                 }
+                NpcBehavior::ElevatedWatch { station, deck, .. } => {
+                    let y = deck.surface_y(&sampler, *station);
+                    assert!(
+                        y > sampler.world_y(*station) + 2.0,
+                        "elevated guard {} must stand on an elevated wall or tower deck",
+                        npc.id
+                    );
+                }
+                NpcBehavior::ElevatedPatrol {
+                    waypoints,
+                    speed_m_s,
+                    deck,
+                    ..
+                } => {
+                    assert!(waypoints.len() >= 2 && *speed_m_s > 0.2);
+                    for &pt in waypoints {
+                        let y = deck.surface_y(&sampler, pt);
+                        assert!(
+                            y > sampler.world_y(pt) + 2.0,
+                            "elevated patrol guard {} must stand on an elevated rampart gallery",
+                            npc.id
+                        );
+                    }
+                }
                 NpcBehavior::BoatLoop {
                     waypoints,
                     speed_m_s,
@@ -1747,7 +2452,7 @@ mod tests {
         };
 
         let mut collisions = Vec::new();
-        let check_land_clear = |collisions: &mut Vec<String>, npc_id: &str, pt: MapPoint| {
+        let check_land_clear = |collisions: &mut Vec<String>, npc_id: &str, mounted: bool, pt: MapPoint| {
             for b in &settlement.buildings {
                 let spec = b.kind.spec();
                 if point_inside_obb(pt, b.center, b.yaw_rad, spec.width_m, spec.depth_m) {
@@ -1793,12 +2498,26 @@ mod tests {
                     ));
                 }
             }
-            // Same physical solid-obstacle rules as the player (fences, walls, palisades, stalls, buildings)
-            if colliders.is_blocked(pt, 0.28) {
+            // Same physical solid-obstacle rules as the player (wider clearance for outer cavalry)
+            let radius = if mounted && npc_id.starts_with("cavalry-outer-") {
+                0.70
+            } else {
+                0.28
+            };
+            if colliders.is_blocked(pt, radius) {
                 collisions.push(format!(
-                    "NPC {npc_id} at ({:.1}, {:.1}) violates WorldColliders solid obstacle",
+                    "NPC {npc_id} at ({:.1}, {:.1}) violates WorldColliders solid obstacle (r={radius:.2})",
                     pt.east_m, pt.north_m
                 ));
+            }
+            if mounted && npc_id.starts_with("cavalry-outer-") {
+                let slope = sampler.slope_radians(pt);
+                if slope > 0.38 {
+                    collisions.push(format!(
+                        "Outer cavalry {npc_id} at ({:.1}, {:.1}) rides too steep slope ({:.2} rad)",
+                        pt.east_m, pt.north_m, slope
+                    ));
+                }
             }
             // No NPC walking or riding across standing grain crop fields (including boundary rails)
             for field in &settlement.crop_fields {
@@ -1846,7 +2565,7 @@ mod tests {
             );
             match &npc.behavior {
                 NpcBehavior::WorkLoop { station, .. } => {
-                    check_land_clear(&mut collisions, npc.id, *station)
+                    check_land_clear(&mut collisions, npc.id, npc.mounted, *station)
                 }
                 NpcBehavior::PatrolLoop { waypoints, .. } => {
                     for i in 0..waypoints.len() {
@@ -1859,7 +2578,7 @@ mod tests {
                                 a.east_m + (b.east_m - a.east_m) * t,
                                 a.north_m + (b.north_m - a.north_m) * t,
                             );
-                            check_land_clear(&mut collisions, npc.id, pt);
+                            check_land_clear(&mut collisions, npc.id, npc.mounted, pt);
                         }
                         // Ensure patrol paths don't walk through closed yard fence walls
                         for yard in &settlement.yards {
@@ -1875,6 +2594,108 @@ mod tests {
                                         "NPC {} segment ({:.1},{:.1})->({:.1},{:.1}) crosses fenced yard {} wall {}",
                                         npc.id, a.east_m, a.north_m, b.east_m, b.north_m, yard.id, side
                                     ));
+                                }
+                            }
+                        }
+                    }
+                }
+                NpcBehavior::ElevatedWatch {
+                    station,
+                    facing_yaw,
+                    deck,
+                } => match deck {
+                    ElevatedDeck::RampartGallery {
+                        total_height_m, ..
+                    } => {
+                        let matched = hillfort
+                            .lower_spans
+                            .iter()
+                            .chain(hillfort.upper_spans.iter())
+                            .chain(settlement.site12_rampart.spans.iter())
+                            .find(|s| dist_to_segment(*station, s.a, s.b) <= 0.65);
+                        match matched {
+                            None => collisions.push(format!(
+                                "Wall guard {} at ({:.1},{:.1}) is not on any rampart span",
+                                npc.id, station.east_m, station.north_m
+                            )),
+                            Some(s) => {
+                                let expected_h = s.base_height_m + s.crown_extra_m;
+                                if (*total_height_m - expected_h).abs() > 0.02 {
+                                    collisions.push(format!(
+                                        "Wall guard {} deck height {total_height_m:.2} != span height {expected_h:.2}",
+                                        npc.id
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    ElevatedDeck::WatchtowerPlatform { tower_center, .. } => {
+                        let valid_tower = *tower_center == hillfort.majdan_watchtower
+                            || settlement.buildings.iter().any(|b| {
+                                b.kind == crate::architecture::BuildingKind::Watchtower
+                                    && b.center.distance_to(*tower_center) < 0.05
+                            });
+                        if !valid_tower {
+                            collisions.push(format!(
+                                "Watchtower guard {} tower_center {:?} does not match any placed watchtower",
+                                npc.id, tower_center
+                            ));
+                        }
+                        let dist = station.distance_to(*tower_center);
+                        if dist > 1.65 {
+                            collisions.push(format!(
+                                "Watchtower guard {} is {:.2}m off platform center {:?}",
+                                npc.id, dist, tower_center
+                            ));
+                        }
+                        if *tower_center == hillfort.majdan_watchtower {
+                            let de = (station.east_m - tower_center.east_m).abs();
+                            let dn = (station.north_m - tower_center.north_m).abs();
+                            if de < 0.72 && dn < 0.72 {
+                                collisions.push(format!(
+                                    "Watchtower guard {} overlaps Majdan beacon fire",
+                                    npc.id
+                                ));
+                            }
+                        }
+                        let out_e = station.east_m - tower_center.east_m;
+                        let out_z = -(station.north_m - tower_center.north_m);
+                        let face_dot = facing_yaw.sin() * out_e + facing_yaw.cos() * out_z;
+                        if face_dot <= 0.0 {
+                            collisions.push(format!(
+                                "Watchtower guard {} faces inward (dot={face_dot:.2})",
+                                npc.id
+                            ));
+                        }
+                    }
+                },
+                NpcBehavior::ElevatedPatrol {
+                    waypoints, deck, ..
+                } => {
+                    if let ElevatedDeck::RampartGallery {
+                        total_height_m, ..
+                    } = deck
+                    {
+                        for &pt in waypoints {
+                            let matched = hillfort
+                                .lower_spans
+                                .iter()
+                                .chain(hillfort.upper_spans.iter())
+                                .chain(settlement.site12_rampart.spans.iter())
+                                .find(|s| dist_to_segment(pt, s.a, s.b) <= 0.65);
+                            match matched {
+                                None => collisions.push(format!(
+                                    "Wall patrol guard {} waypoint ({:.1},{:.1}) is not on a rampart span",
+                                    npc.id, pt.east_m, pt.north_m
+                                )),
+                                Some(s) => {
+                                    let expected_h = s.base_height_m + s.crown_extra_m;
+                                    if (*total_height_m - expected_h).abs() > 0.02 {
+                                        collisions.push(format!(
+                                            "Wall patrol guard {} deck height {total_height_m:.2} != span height {expected_h:.2}",
+                                            npc.id
+                                        ));
+                                    }
                                 }
                             }
                         }
@@ -1909,6 +2730,86 @@ mod tests {
             "NPC obstacle collisions:\n{}",
             collisions.join("\n")
         );
+    }
+
+    #[test]
+    fn populates_wall_and_tower_guards_outer_mounted_cavalry_and_children() {
+        let sampler = load_sampler();
+        let npcs = plan_npcs(&sampler);
+
+        let wall_and_tower_guards = npcs
+            .iter()
+            .filter(|n| {
+                matches!(
+                    n.behavior,
+                    NpcBehavior::ElevatedWatch { .. } | NpcBehavior::ElevatedPatrol { .. }
+                )
+            })
+            .count();
+        assert!(
+            wall_and_tower_guards >= 10,
+            "expected >= 10 guards on outer walls and watchtowers, got {wall_and_tower_guards}"
+        );
+
+        let watchtower_guards = npcs
+            .iter()
+            .filter(|n| {
+                matches!(
+                    n.behavior,
+                    NpcBehavior::ElevatedWatch {
+                        deck: ElevatedDeck::WatchtowerPlatform { .. },
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert!(
+            watchtower_guards >= 3,
+            "expected >= 3 watchtower lookouts, got {watchtower_guards}"
+        );
+
+        let mounted_count = npcs
+            .iter()
+            .filter(|n| n.mounted && n.role == NpcRole::MountedWarrior)
+            .count();
+        assert!(
+            mounted_count >= 6,
+            "expected >= 6 mounted warriors (including outer wall patrols), got {mounted_count}"
+        );
+
+        let children: Vec<&NpcActor> = npcs.iter().filter(|n| n.role == NpcRole::Child).collect();
+        assert!(
+            children.len() >= 12,
+            "expected >= 12 children playing and doing chores, got {}",
+            children.len()
+        );
+        let playing_children = children
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.behavior,
+                    NpcBehavior::PatrolLoop { speed_m_s, .. } if speed_m_s >= 2.1
+                )
+            })
+            .count();
+        let chore_children = children.len() - playing_children;
+        assert!(
+            playing_children >= 5 && chore_children >= 5,
+            "expected >= 5 playing children and >= 5 chore children, got {playing_children} playing / {chore_children} chores"
+        );
+        for child in &children {
+            let s = child.body_scale();
+            assert!(
+                (0.58..=0.76).contains(&s),
+                "child {} scale {s:.2} out of child proportion range",
+                child.id
+            );
+            assert!(
+                !child.attire.has_beard,
+                "child {} must not have a beard",
+                child.id
+            );
+        }
     }
 
     #[test]

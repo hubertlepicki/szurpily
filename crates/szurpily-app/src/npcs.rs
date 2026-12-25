@@ -39,6 +39,7 @@ pub struct DialogueReadyNpc {
 pub struct NpcRoutine {
     pub behavior: NpcBehavior,
     pub mounted: bool,
+    pub body_scale: f32,
     pub phase_offset: f32,
     pub left_leg: Option<Entity>,
     pub right_leg: Option<Entity>,
@@ -193,6 +194,7 @@ pub fn spawn_medieval_npcs(
     };
 
     for (actor_idx, actor) in actors.into_iter().enumerate() {
+        let body_scale = actor.body_scale();
         let (init_pt, init_yaw) = initial_actor_pose(&actor.behavior, actor.phase_offset);
         let init_y = match actor.behavior {
             NpcBehavior::BoatLoop { .. } => {
@@ -200,6 +202,9 @@ pub fn spawn_medieval_npcs(
                     .water_surface_world_y(init_pt)
                     .unwrap_or_else(|| sampler.world_y(init_pt))
                     + FLOATING_BOAT_RENDER_OFFSET_M
+            }
+            NpcBehavior::ElevatedWatch { deck, .. } | NpcBehavior::ElevatedPatrol { deck, .. } => {
+                deck.surface_y(sampler, init_pt)
             }
             _ => walkable_surface_y(sampler, init_pt),
         };
@@ -220,7 +225,8 @@ pub fn spawn_medieval_npcs(
             .spawn((
                 Name::new(format!("NPC {}", actor.display_name)),
                 Transform::from_translation(root_pos)
-                    .with_rotation(Quat::from_rotation_y(init_yaw)),
+                    .with_rotation(Quat::from_rotation_y(init_yaw))
+                    .with_scale(Vec3::splat(body_scale)),
                 Visibility::default(),
                 dialogue_comp,
             ))
@@ -306,6 +312,7 @@ pub fn spawn_medieval_npcs(
             commands.entity(root).insert(NpcRoutine {
                 behavior: actor.behavior,
                 mounted: actor.mounted,
+                body_scale,
                 phase_offset: actor.phase_offset,
                 left_leg: None,
                 right_leg: None,
@@ -444,11 +451,18 @@ pub fn spawn_medieval_npcs(
         }
 
         // 2. Sculpted head with neck, nose, eyes/brows, hair/braid, beard & period headgear
+        // Children have naturally slightly larger head-to-body ratio so they read clearly as children.
+        let head_scale = if actor.role == NpcRole::Child {
+            Vec3::splat(1.14)
+        } else {
+            Vec3::ONE
+        };
         let head = commands
             .spawn((
                 Mesh3d(shared.head.clone()),
                 MeshMaterial3d(skin_mat.clone()),
-                Transform::from_translation(rider_offset + Vec3::new(0.0, 1.60, 0.0)),
+                Transform::from_translation(rider_offset + Vec3::new(0.0, 1.60, 0.0))
+                    .with_scale(head_scale),
                 NotShadowCaster,
             ))
             .id();
@@ -772,6 +786,7 @@ pub fn spawn_medieval_npcs(
         commands.entity(root).insert(NpcRoutine {
             behavior: actor.behavior,
             mounted: actor.mounted,
+            body_scale,
             phase_offset: actor.phase_offset,
             left_leg,
             right_leg,
@@ -841,13 +856,16 @@ pub fn animate_npcs_system(
                     }
                 } else {
                     let has_limbs = routine.left_leg.is_some();
+                    let is_running = *speed_m_s >= 2.1;
+                    let stride_freq = if is_running { 8.6 } else { 6.2 };
+                    let stride_amp = if is_running { 0.62 } else { 0.44 };
                     let stride = if is_moving && has_limbs {
-                        (phase * 6.2).sin() * 0.44
+                        (phase * stride_freq).sin() * stride_amp
                     } else {
                         0.0
                     };
                     let y_offset = if is_moving && has_limbs {
-                        -0.78 * (1.0 - stride.cos())
+                        -0.78 * routine.body_scale * (1.0 - stride.cos())
                     } else {
                         0.0
                     };
@@ -885,6 +903,74 @@ pub fn animate_npcs_system(
                     }
                 }
             }
+            NpcBehavior::ElevatedWatch {
+                station,
+                facing_yaw,
+                deck,
+            } => {
+                let y = deck.surface_y(sampler, *station);
+                tf.translation = Vec3::from_array(map_height_to_world(*station, y).to_array());
+                tf.rotation = Quat::from_rotation_y(*facing_yaw + (phase * 0.45).sin() * 0.28);
+                // Angle spears forward over the parapet in roofed galleries so tips stay below roof eaves
+                let spear_pitch = matches!(deck, szurpily_domain::npcs::ElevatedDeck::RampartGallery { .. })
+                    .then_some(-1.18)
+                    .unwrap_or(-0.30);
+                if let Some(la) = routine.left_arm
+                    && let Ok(mut ptf) = parts.get_mut(la)
+                {
+                    ptf.rotation = Quat::from_rotation_x(-0.42);
+                }
+                if let Some(ra) = routine.right_arm
+                    && let Ok(mut ptf) = parts.get_mut(ra)
+                {
+                    ptf.rotation = Quat::from_rotation_x(spear_pitch + (phase * 0.9).sin() * 0.05);
+                }
+            }
+            NpcBehavior::ElevatedPatrol {
+                waypoints,
+                speed_m_s,
+                pause_secs,
+                deck,
+            } => {
+                let (pt, yaw, is_moving) =
+                    evaluate_patrol_pose(waypoints, *speed_m_s, *pause_secs, phase);
+                let y = deck.surface_y(sampler, pt);
+                let has_limbs = routine.left_leg.is_some();
+                let stride = if is_moving && has_limbs {
+                    (phase * 5.8).sin() * 0.40
+                } else {
+                    0.0
+                };
+                let y_offset = if is_moving && has_limbs {
+                    -0.78 * routine.body_scale * (1.0 - stride.cos())
+                } else {
+                    0.0
+                };
+                tf.translation =
+                    Vec3::from_array(map_height_to_world(pt, y + y_offset).to_array());
+                tf.rotation = Quat::from_rotation_y(yaw);
+                if let Some(ll) = routine.left_leg
+                    && let Ok(mut ptf) = parts.get_mut(ll)
+                {
+                    ptf.rotation = Quat::from_rotation_x(stride);
+                }
+                if let Some(rl) = routine.right_leg
+                    && let Ok(mut ptf) = parts.get_mut(rl)
+                {
+                    ptf.rotation = Quat::from_rotation_x(-stride);
+                }
+                if let Some(la) = routine.left_arm
+                    && let Ok(mut ptf) = parts.get_mut(la)
+                {
+                    ptf.rotation = Quat::from_rotation_x(-0.38);
+                }
+                if let Some(ra) = routine.right_arm
+                    && let Ok(mut ptf) = parts.get_mut(ra)
+                {
+                    // Carry spear sloped forward while patrolling under gallery pent-roof
+                    ptf.rotation = Quat::from_rotation_x(-1.18 + stride * 0.22);
+                }
+            }
             NpcBehavior::WorkLoop {
                 station,
                 facing_yaw,
@@ -910,6 +996,10 @@ pub fn animate_npcs_system(
                     WorkKind::TendingBeehives => {
                         let puff = (phase * 1.9).sin() * 0.24;
                         (-0.32 + puff * 0.4, -0.68 + puff)
+                    }
+                    WorkKind::ChildChores => {
+                        let toss = (phase * 3.0).sin() * 0.36;
+                        (-0.38, -0.45 + toss)
                     }
                     WorkKind::TendingKiln | WorkKind::TradingAtStall => {
                         let gesture = (phase * 2.1).sin() * 0.28;
@@ -962,11 +1052,22 @@ fn initial_actor_pose(behavior: &NpcBehavior, phase: f32) -> (MapPoint, f32) {
             station,
             facing_yaw,
             ..
+        }
+        | NpcBehavior::ElevatedWatch {
+            station,
+            facing_yaw,
+            ..
         } => (*station, *facing_yaw),
         NpcBehavior::PatrolLoop {
             waypoints,
             speed_m_s,
             pause_secs,
+        }
+        | NpcBehavior::ElevatedPatrol {
+            waypoints,
+            speed_m_s,
+            pause_secs,
+            ..
         } => {
             let (pt, yaw, _) = evaluate_patrol_pose(waypoints, *speed_m_s, *pause_secs, phase);
             (pt, yaw)
