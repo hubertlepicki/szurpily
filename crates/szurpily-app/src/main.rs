@@ -22,6 +22,7 @@ use std::{process::ExitCode, time::Duration};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::AssetPlugin,
+    diagnostic::FrameTimeDiagnosticsPlugin,
     pbr::MaterialPlugin,
     prelude::*,
     window::{ExitCondition, WindowResolution},
@@ -31,7 +32,7 @@ use szurpily_domain::presets::{canonical_presets, find_preset};
 
 use crate::{
     architecture::init_architecture_materials,
-    assets::workspace_assets_dir,
+    assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
     camera::{explorer_camera_control, spawn_camera_components},
     cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
     foliage::spawn_baltic_foliage,
@@ -96,6 +97,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     }),
             )
             .add_plugins((
+                FrameTimeDiagnosticsPlugin::default(),
                 MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
                 MaterialPlugin::<SzurpilyWaterMaterial>::default(),
                 MaterialPlugin::<SzurpilyGrassMaterial>::default(),
@@ -122,6 +124,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .add_systems(
                 Update,
                 (
+                    generate_loaded_texture_mipmaps,
                     explorer_camera_control,
                     update_explorer_hud,
                     animate_water_system,
@@ -152,6 +155,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 1.0 / 60.0,
             )))
             .add_plugins((
+                FrameTimeDiagnosticsPlugin::default(),
                 MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
                 MaterialPlugin::<SzurpilyWaterMaterial>::default(),
                 MaterialPlugin::<SzurpilyGrassMaterial>::default(),
@@ -177,6 +181,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .add_systems(
                 Update,
                 (
+                    generate_loaded_texture_mipmaps,
                     drive_headless_capture,
                     animate_water_system,
                     animate_grass_wind_system,

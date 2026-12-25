@@ -2,6 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use bevy::{
     asset::RenderAssetUsages,
+    light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
@@ -41,35 +42,37 @@ pub fn spawn_terrain_and_water(
     let terrain_mat = create_terrain_material(&asset_server, &mut terrain_materials);
     let water_mat = create_water_material(&mut water_materials);
 
-    // High-detail 1024 m x 1024 m core mesh (384x384 quads = 2.67 m spacing)
-    let core_mesh = build_terrain_grid_mesh(sampler, CORE_WORLD_SIZE_M, 384, None);
+    // High-detail 1024 m x 1024 m core mesh (256x256 quads = 4 m spacing, crisp LiDAR slopes at 2.25x fewer tris)
+    let core_mesh = build_terrain_grid_mesh(sampler, CORE_WORLD_SIZE_M, 256, None);
     commands.spawn((
         Name::new("Szurpily Core 1m LiDAR Terrain"),
         Mesh3d(meshes.add(core_mesh)),
         MeshMaterial3d(terrain_mat.clone()),
     ));
 
-    // Seamless 4096 m x 4096 m outer Suwalki horizon skirt (256x256 quads = 16 m spacing)
+    // Seamless 4096 m x 4096 m outer Suwalki horizon skirt (128x128 quads, no shadow casting beyond 420m)
     let outer_mesh = build_terrain_grid_mesh(
         sampler,
         OUTER_WORLD_SIZE_M,
-        256,
+        128,
         Some(CORE_WORLD_SIZE_M * 0.5),
     );
     commands.spawn((
         Name::new("Suwalki 4km Outer Horizon Terrain"),
         Mesh3d(meshes.add(outer_mesh)),
         MeshMaterial3d(terrain_mat),
+        NotShadowCaster,
     ));
 
-    // Four glacial lakes across both core (high detail) and outer (4 km horizon) basins
+    // Four glacial lakes across both core and outer basins (water never casts shadows)
     for (idx, lake) in lakes().iter().enumerate() {
         let water_y = lake_water_world_y(*lake);
-        if let Some(mesh) = build_lake_mesh(sampler, idx, water_y, CORE_WORLD_SIZE_M, 256, None) {
+        if let Some(mesh) = build_lake_mesh(sampler, idx, water_y, CORE_WORLD_SIZE_M, 192, None) {
             commands.spawn((
                 Name::new(format!("{} (Core)", lake.name)),
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(water_mat.clone()),
+                NotShadowCaster,
             ));
         }
         if let Some(mesh) = build_lake_mesh(
@@ -77,13 +80,14 @@ pub fn spawn_terrain_and_water(
             idx,
             water_y,
             OUTER_WORLD_SIZE_M,
-            256,
+            128,
             Some(CORE_WORLD_SIZE_M * 0.5),
         ) {
             commands.spawn((
                 Name::new(format!("{} (Outer)", lake.name)),
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(water_mat.clone()),
+                NotShadowCaster,
             ));
         }
     }
@@ -99,6 +103,7 @@ pub fn spawn_terrain_and_water(
         Name::new("Site 3b Glacial Kettle Pond"),
         Mesh3d(meshes.add(pond_mesh)),
         MeshMaterial3d(water_mat.clone()),
+        NotShadowCaster,
     ));
 
     // Carved 1270 Przekop canal water ribbon
@@ -107,6 +112,7 @@ pub fn spawn_terrain_and_water(
         Name::new("Przekop 1270 Canal Water"),
         Mesh3d(meshes.add(canal_mesh)),
         MeshMaterial3d(water_mat),
+        NotShadowCaster,
     ));
 }
 
