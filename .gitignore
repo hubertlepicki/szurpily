@@ -2,5 +2,6 @@
 /qa_output
 /assets/cc0
 /assets/gis/raw
+/assets/generated/raw
 **/*.rs.bk
 .DS_Store

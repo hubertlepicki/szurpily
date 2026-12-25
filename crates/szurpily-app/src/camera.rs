@@ -1,8 +1,11 @@
 use bevy::{
+    anti_alias::fxaa::Fxaa,
     camera::Exposure,
     input::mouse::AccumulatedMouseMotion,
     light::AtmosphereEnvironmentMapLight,
-    pbr::{AtmosphereSettings, ContactShadows, DistanceFog, FogFalloff},
+    pbr::{
+        AtmosphereSettings, ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion,
+    },
     post_process::bloom::Bloom,
     prelude::*,
     render::view::Tonemapping,
@@ -42,6 +45,9 @@ pub fn spawn_camera_components(
     Camera3d,
     Projection,
     Transform,
+    Msaa,
+    Fxaa,
+    ScreenSpaceAmbientOcclusion,
     AtmosphereSettings,
     AtmosphereEnvironmentMapLight,
     DistanceFog,
@@ -63,6 +69,9 @@ pub fn spawn_camera_components(
             ..default()
         }),
         transform,
+        Msaa::Off,
+        Fxaa::default(),
+        ScreenSpaceAmbientOcclusion::default(),
         AtmosphereSettings::default(),
         AtmosphereEnvironmentMapLight {
             intensity: 1.5,

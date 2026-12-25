@@ -3,6 +3,8 @@
 mod assets;
 mod camera;
 mod cli;
+mod foliage;
+mod grass_material;
 mod headless;
 mod scene;
 mod terrain_builder;
@@ -25,6 +27,8 @@ use crate::{
     assets::workspace_assets_dir,
     camera::{explorer_camera_control, spawn_camera_components},
     cli::{AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset},
+    foliage::spawn_baltic_foliage,
+    grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
     scene::setup_baltic_atmosphere_and_sun,
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
@@ -83,6 +87,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .add_plugins((
                 MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
                 MaterialPlugin::<SzurpilyWaterMaterial>::default(),
+                MaterialPlugin::<SzurpilyGrassMaterial>::default(),
             ))
             .insert_resource(terrain_res)
             .insert_resource(InitialInteractivePreset(preset))
@@ -91,10 +96,18 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 (
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
+                    spawn_baltic_foliage,
                     setup_interactive_camera,
                 ),
             )
-            .add_systems(Update, (explorer_camera_control, animate_water_system));
+            .add_systems(
+                Update,
+                (
+                    explorer_camera_control,
+                    animate_water_system,
+                    animate_grass_wind_system,
+                ),
+            );
 
             match app.run() {
                 AppExit::Success => Ok(()),
@@ -120,6 +133,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .add_plugins((
                 MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
                 MaterialPlugin::<SzurpilyWaterMaterial>::default(),
+                MaterialPlugin::<SzurpilyGrassMaterial>::default(),
             ))
             .insert_resource(terrain_res)
             .insert_resource(HeadlessCaptureState::new(jobs, config.width, config.height))
@@ -128,10 +142,18 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 (
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
+                    spawn_baltic_foliage,
                     setup_headless_camera,
                 ),
             )
-            .add_systems(Update, (drive_headless_capture, animate_water_system));
+            .add_systems(
+                Update,
+                (
+                    drive_headless_capture,
+                    animate_water_system,
+                    animate_grass_wind_system,
+                ),
+            );
 
             match app.run() {
                 AppExit::Success => Ok(()),
