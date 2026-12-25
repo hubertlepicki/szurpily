@@ -7,6 +7,7 @@ mod cli;
 mod foliage;
 mod grass_material;
 mod headless;
+mod hillfort;
 mod mesh_kit;
 mod scene;
 mod terrain_builder;
@@ -33,6 +34,7 @@ use crate::{
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
+    hillfort::spawn_hillfort_and_bridge,
     scene::setup_baltic_atmosphere_and_sun,
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
     terrain_material::SzurpilyTerrainMaterial,
@@ -100,7 +102,12 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
                     spawn_baltic_foliage,
-                    (init_architecture_materials, spawn_issue22_architectural_showcase).chain(),
+                    (
+                        init_architecture_materials,
+                        spawn_issue22_architectural_showcase,
+                        spawn_hillfort_and_bridge,
+                    )
+                        .chain(),
                     setup_interactive_camera,
                 ),
             )
@@ -147,7 +154,12 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
                     spawn_baltic_foliage,
-                    (init_architecture_materials, spawn_issue22_architectural_showcase).chain(),
+                    (
+                        init_architecture_materials,
+                        spawn_issue22_architectural_showcase,
+                        spawn_hillfort_and_bridge,
+                    )
+                        .chain(),
                     setup_headless_camera,
                 ),
             )

@@ -4,5 +4,6 @@ pub mod architecture;
 pub mod canal;
 pub mod coordinates;
 pub mod forest;
+pub mod hillfort;
 pub mod presets;
 pub mod terrain;

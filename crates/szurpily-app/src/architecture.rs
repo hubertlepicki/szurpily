@@ -58,15 +58,22 @@ impl ArchitectureMaterials {
             materials,
             "timber_planks",
             Vec2::ONE,
-            Color::srgb(0.86, 0.80, 0.72),
+            Color::srgb(0.84, 0.78, 0.70),
         );
+        if let Some(mut m) = materials.get_mut(&planks) {
+            m.reflectance = 0.16;
+        }
         let shingles = load_cc0_pbr_material(
             asset_server,
             materials,
             "timber_planks",
             Vec2::new(1.4, 1.4),
-            Color::srgb(0.76, 0.70, 0.62),
+            Color::srgb(0.68, 0.62, 0.54),
         );
+        if let Some(mut m) = materials.get_mut(&shingles) {
+            m.reflectance = 0.10;
+            m.perceptual_roughness = 0.96;
+        }
         let thatch = load_cc0_pbr_material(
             asset_server,
             materials,
@@ -1052,7 +1059,7 @@ pub fn spawn_boardwalk_span(
     let dir_n = (b.north_m - a.north_m) / dist;
     let perp_e = -dir_n;
     let perp_n = dir_e;
-    let yaw = (-dir_n).atan2(dir_e); // rotation aligning local +X along walkway
+    let yaw = dir_n.atan2(dir_e); // aligns local +X along world walkway direction (dir_e, 0, -dir_n)
 
     let mut planks = MetricMeshBuilder::new();
     let mut sleepers = MetricMeshBuilder::new();
