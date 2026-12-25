@@ -168,6 +168,22 @@ pub fn canal_water_world_y(point: MapPoint) -> f32 {
     KLUCZYSKO_WATER_WORLD_Y + (CANAL_WATER_WORLD_Y - KLUCZYSKO_WATER_WORLD_Y) * ramp
 }
 
+/// Returns the rendered sloped water height inside the carved *przekop* canal ribbon,
+/// matching `build_canal_water_mesh` so water floating aligns visually with the rendered plane.
+pub fn canal_rendered_water_world_y(point: MapPoint) -> Option<f32> {
+    let proj = project(point);
+    if proj.distance > proj.half_bed * 1.95 {
+        return None;
+    }
+    let mut total_len = 0.0_f32;
+    for pair in NODES.windows(2) {
+        total_len += pair[0].point.distance_to(pair[1].point);
+    }
+    let extended_len = (total_len + 24.0).max(1.0);
+    let smooth = smoothstep(proj.along / extended_len);
+    Some(KLUCZYSKO_WATER_WORLD_Y + (CANAL_WATER_WORLD_Y - KLUCZYSKO_WATER_WORLD_Y) * smooth + 0.24)
+}
+
 pub fn carved_world_y(point: MapPoint, raw_world_y: f32) -> f32 {
     if kept_on_natural_ground(point) {
         return raw_world_y;

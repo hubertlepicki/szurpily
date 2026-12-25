@@ -1,12 +1,13 @@
 use std::{collections::VecDeque, fs, path::Path};
 
 use crate::{
-    canal::{canal_carve_weight, carved_world_y},
+    canal::{canal_carve_weight, canal_rendered_water_world_y, carved_world_y},
     coordinates::{
         CORE_WORLD_SIZE_M, MapPoint, OUTER_WORLD_SIZE_M, lake_water_world_y, lakes, landmarks,
     },
 };
 
+pub const LAKE_WATER_RENDER_LIFT_M: f32 = 0.26;
 pub const SITE_3B_POND_WATER_WORLD_Y: f32 = 12.15;
 pub const SITE_3B_POND_RADIUS_M: f32 = 16.0;
 const CORE_BLEND_MARGIN_M: f32 = 16.0;
@@ -242,6 +243,29 @@ impl TerrainSampler {
         }
         if canal_carve_weight(point) > 0.45 && self.world_y(point) <= 0.15 {
             return Some(0.0);
+        }
+        None
+    }
+
+    /// Returns the exact world Y of the rendered water plane (lakes +0.26 m render lift,
+    /// sloped *przekop* canal water plane, and unlifted Site 3b kettle pond).
+    pub fn rendered_water_surface_world_y(&self, point: MapPoint) -> Option<f32> {
+        if let Some(idx) = self.lake_index_at(point) {
+            let level = lake_water_world_y(lakes()[idx]);
+            if self.world_y(point) <= level + SHORE_TOLERANCE_M {
+                return Some(level + LAKE_WATER_RENDER_LIFT_M);
+            }
+        }
+        let marks = landmarks();
+        if point.distance_to(marks.site_3b_pond) <= SITE_3B_POND_RADIUS_M
+            && self.world_y(point) <= SITE_3B_POND_WATER_WORLD_Y + 0.15
+        {
+            return Some(SITE_3B_POND_WATER_WORLD_Y);
+        }
+        if let Some(canal_y) = canal_rendered_water_world_y(point)
+            && self.world_y(point) <= canal_y + 0.05
+        {
+            return Some(canal_y);
         }
         None
     }

@@ -4,6 +4,7 @@ use crate::{
     architecture::BuildingKind,
     coordinates::{MapPoint, landmarks},
     hillfort::{bridge_deck_world_y_between, plan_hillfort},
+    presets::CameraPreset,
     settlement::SettlementPlan,
     terrain::{SITE_3B_POND_WATER_WORLD_Y, TerrainSampler},
 };
@@ -100,9 +101,88 @@ pub fn resolve_prop_asset(assets_dir: &Path, kind: PropKind) -> PropAssetSource 
     }
 }
 
-/// Returns the walkable surface elevation (terrain, arched oak canal bridge deck, or fishing pier deck) at `point`.
+/// Returns the walkable surface elevation (terrain, timber boardwalks, arched oak canal bridge deck,
+/// or fishing pier deck) at `point`. Matches rendered deck tops so neither player nor NPCs sink.
 pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
     let mut surface_y = sampler.world_y(point);
+
+    // Check elevated timber plank boardwalks (exact match to spawn_boardwalk_span top surface)
+    let boardwalks: &[(&[MapPoint], f32)] = &[
+        (
+            &[
+                MapPoint::new(-150.0, -124.0),
+                MapPoint::new(-138.0, -96.0),
+                MapPoint::new(-126.0, -68.0),
+                MapPoint::new(-114.0, -40.0),
+                MapPoint::new(-100.0, -14.0),
+                MapPoint::new(-91.0, 10.0),
+                MapPoint::new(-78.0, 34.0),
+                MapPoint::new(-64.0, 56.0),
+                MapPoint::new(-54.0, 76.0),
+            ],
+            2.8,
+        ),
+        (
+            &[
+                MapPoint::new(-114.0, -40.0),
+                MapPoint::new(-129.0, -34.0),
+                MapPoint::new(-142.8, -29.0),
+            ],
+            2.3,
+        ),
+        (
+            &[
+                MapPoint::new(-138.0, -96.0),
+                MapPoint::new(-156.0, -84.0),
+                MapPoint::new(-166.0, -62.0),
+            ],
+            2.2,
+        ),
+        (
+            &[
+                MapPoint::new(-91.0, 10.0),
+                MapPoint::new(-103.0, 19.0),
+                MapPoint::new(-115.0, 29.0),
+            ],
+            2.2,
+        ),
+    ];
+    for &(pts, width_m) in boardwalks {
+        let half_w = width_m * 0.5 + 0.14;
+        for seg in pts.windows(2) {
+            let pa = seg[0];
+            let pb = seg[1];
+            let de = pb.east_m - pa.east_m;
+            let dn = pb.north_m - pa.north_m;
+            let len_sq = (de * de + dn * dn).max(1e-6);
+            let t = ((point.east_m - pa.east_m) * de + (point.north_m - pa.north_m) * dn) / len_sq;
+            if (-0.02..=1.02).contains(&t) {
+                let ct = t.clamp(0.0, 1.0);
+                let proj = MapPoint::new(pa.east_m + de * ct, pa.north_m + dn * ct);
+                if point.distance_to(proj) <= half_w {
+                    let len = len_sq.sqrt();
+                    let perp_e = -dn / len;
+                    let perp_n = de / len;
+                    let y_l = sampler.world_y(MapPoint::new(
+                        proj.east_m + perp_e * width_m * 0.45,
+                        proj.north_m + perp_n * width_m * 0.45,
+                    ));
+                    let y_r = sampler.world_y(MapPoint::new(
+                        proj.east_m - perp_e * width_m * 0.45,
+                        proj.north_m - perp_n * width_m * 0.45,
+                    ));
+                    // Matches spawn_boardwalk_span plank center + cross-slope roll + 0.04 m half-thickness
+                    let y_c = sampler.world_y(proj).max(y_l).max(y_r) + 0.14;
+                    let roll = ((y_l - y_r) / width_m).clamp(-0.22, 0.22);
+                    let lat = ((point.east_m - proj.east_m) * perp_e
+                        + (point.north_m - proj.north_m) * perp_n)
+                        .clamp(-width_m * 0.5, width_m * 0.5);
+                    let deck_top = y_c + lat * roll.sin() + 0.04 * roll.cos();
+                    surface_y = surface_y.max(deck_top);
+                }
+            }
+        }
+    }
 
     // Check arched oak canal bridge deck
     let a = MapPoint::new(-54.0, 78.0);
@@ -112,14 +192,15 @@ pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
     let len_sq = ab_e * ab_e + ab_n * ab_n;
     let t = ((point.east_m - a.east_m) * ab_e + (point.north_m - a.north_m) * ab_n) / len_sq;
     if (-0.02..=1.02).contains(&t) {
-        let proj = MapPoint::new(a.east_m + ab_e * t, a.north_m + ab_n * t);
+        let ct = t.clamp(0.0, 1.0);
+        let proj = MapPoint::new(a.east_m + ab_e * ct, a.north_m + ab_n * ct);
         if point.distance_to(proj) <= 2.25 {
-            let deck_y = bridge_deck_world_y_between(a, b, sampler, t.clamp(0.0, 1.0));
+            let deck_y = bridge_deck_world_y_between(a, b, sampler, ct) + 0.055;
             surface_y = surface_y.max(deck_y);
         }
     }
 
-    // Check waterfront fishing piers & Lake Kluczysko boat jetty
+    // Check waterfront fishing piers, Lake Kluczysko boat jetty, Site 3b kettle pond deck, & Pustelnia causeway
     let pier_spans: &[(MapPoint, MapPoint, f32, f32)] = &[
         (MapPoint::new(-115.0, 29.0), MapPoint::new(-129.0, 47.0), 1.4, 3.93),
         (MapPoint::new(-133.5, 43.5), MapPoint::new(-124.5, 50.5), 1.5, 3.93),
@@ -127,6 +208,9 @@ pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
         (MapPoint::new(-2.0, -31.5), MapPoint::new(-2.0, -20.5), 1.4, 0.64),
         (MapPoint::new(144.0, 123.5), MapPoint::new(144.0, 105.5), 1.35, 0.64),
         (MapPoint::new(139.0, 105.5), MapPoint::new(149.0, 105.5), 1.35, 0.64),
+        (MapPoint::new(156.0, 234.0), MapPoint::new(161.5, 242.5), 1.35, 12.73),
+        (MapPoint::new(102.0, -172.0), MapPoint::new(136.0, -178.0), 1.35, 0.80),
+        (MapPoint::new(136.0, -178.0), MapPoint::new(176.0, -182.0), 1.35, 0.80),
     ];
     for &(pa, pb, half_w, end_deck_y) in pier_spans {
         let de = pb.east_m - pa.east_m;
@@ -134,17 +218,36 @@ pub fn walkable_surface_y(sampler: &TerrainSampler, point: MapPoint) -> f32 {
         let l2 = de * de + dn * dn;
         let pt_t = ((point.east_m - pa.east_m) * de + (point.north_m - pa.north_m) * dn) / l2;
         if (-0.03..=1.03).contains(&pt_t) {
-            let proj = MapPoint::new(pa.east_m + de * pt_t, pa.north_m + dn * pt_t);
+            let ct = pt_t.clamp(0.0, 1.0);
+            let proj = MapPoint::new(pa.east_m + de * ct, pa.north_m + dn * ct);
             if point.distance_to(proj) <= half_w {
                 let start_y = (sampler.world_y(pa) + 0.20).max(end_deck_y);
-                let frac = pt_t.clamp(0.0, 1.0);
-                let deck_y = start_y + (end_deck_y - start_y) * frac;
+                let deck_y = start_y + (end_deck_y - start_y) * ct;
                 surface_y = surface_y.max(deck_y + 0.10);
             }
         }
     }
 
     surface_y
+}
+
+/// Default interactive first-person walk spawn on the Targowisko market road looking north
+/// toward the stalls, bridge, and Góra Zamkowa hillfort.
+pub fn default_market_spawn_preset(sampler: &TerrainSampler) -> CameraPreset {
+    let spawn = MapPoint::new(-97.5, -8.5);
+    let eye_y = walkable_surface_y(sampler, spawn) + 1.72;
+    let target = MapPoint::new(-82.0, 34.0);
+    let target_y = walkable_surface_y(sampler, target) + 2.2;
+    CameraPreset {
+        id: "targowisko-road-spawn",
+        filename: "targowisko-road-spawn.png",
+        label: "Targowisko Market Road (Walk Start)",
+        eye_map: spawn,
+        eye_height_above_datum_m: eye_y,
+        target_map: target,
+        target_height_above_datum_m: target_y,
+        fov_degrees: 58.0,
+    }
 }
 
 /// Identifies the historical 1270 Szurpiły district or landscape zone at `point`.
@@ -471,9 +574,73 @@ mod tests {
             "walkable height on canal bridge ({walk_y:.2}) must follow elevated oak deck above canal bed ({ground_y:.2})"
         );
 
-        // Standing in Targowisko market plaza returns terrain elevation
-        let market_walk = walkable_surface_y(&sampler, marks.targowisko_market);
-        assert!((market_walk - sampler.world_y(marks.targowisko_market)).abs() < 0.05);
+        // Standing on sloped boardwalk raises surface cleanly to plank deck top
+        let bw_pt = MapPoint::new(-95.5, -2.0);
+        let bw_walk = walkable_surface_y(&sampler, bw_pt);
+        assert!(
+            bw_walk >= sampler.world_y(bw_pt) + 0.17,
+            "boardwalk surface ({bw_walk:.2}) must stand cleanly on top of planks above ground ({:.2})",
+            sampler.world_y(bw_pt)
+        );
+
+        // Standing in open Targowisko market plaza off boardwalk returns terrain elevation
+        let off_bw = MapPoint::new(-98.0, 2.0);
+        assert!((walkable_surface_y(&sampler, off_bw) - sampler.world_y(off_bw)).abs() < 0.05);
+
+        // Floating triggers on all 4 glacial lakes, Site 3b pond, and sloped Przekop canal,
+        // while staying walkable (dry) on the canal bridge, fishing piers, Site 3b deck, and Pustelnia causeway
+        for lake in crate::coordinates::lakes() {
+            let wy = sampler
+                .rendered_water_surface_world_y(lake.seed)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "lake {} at {:?} must report a rendered water surface",
+                        lake.name, lake.seed
+                    )
+                });
+            let surf = walkable_surface_y(&sampler, lake.seed);
+            assert!(
+                wy >= surf - 0.02,
+                "lake {} at {:?} failed water float check (water={wy:.2}m vs surface={surf:.2}m)",
+                lake.name,
+                lake.seed
+            );
+        }
+        let extra_water_pts = [
+            ("Site 3b Pond", marks.site_3b_pond, true),
+            ("Przekop Canal", MapPoint::new(-42.0, 94.0), false),
+        ];
+        for (name, pt, use_walkable) in extra_water_pts {
+            let wy = sampler
+                .rendered_water_surface_world_y(pt)
+                .unwrap_or_else(|| panic!("{name} at {pt:?} must report a rendered water surface"));
+            let surf = if use_walkable {
+                walkable_surface_y(&sampler, pt)
+            } else {
+                sampler.world_y(pt)
+            };
+            assert!(
+                wy >= surf - 0.02,
+                "{name} at {pt:?} failed water float check (water={wy:.2}m vs surface={surf:.2}m)"
+            );
+        }
+
+        // Elevated timber decks over water keep player dry above rendered water
+        let dry_decks = [
+            ("Przekop Bridge", marks.canal_crossing),
+            ("Kluczysko Pier", MapPoint::new(-125.0, 42.0)),
+            ("Site 3b Pond Deck", MapPoint::new(160.0, 240.0)),
+            ("Pustelnia Causeway", MapPoint::new(140.0, -178.4)),
+        ];
+        for (name, pt) in dry_decks {
+            let surf = walkable_surface_y(&sampler, pt);
+            if let Some(wy) = sampler.rendered_water_surface_world_y(pt) {
+                assert!(
+                    surf > wy + 0.35,
+                    "{name} deck ({surf:.2}m) should clear rendered water ({wy:.2}m)"
+                );
+            }
+        }
 
         // District zone identification covers major historical landmarks
         assert!(zone_name_at(&sampler, marks.summit).contains("Majdan"));

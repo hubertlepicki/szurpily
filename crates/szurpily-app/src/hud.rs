@@ -60,7 +60,7 @@ pub fn setup_explorer_hud(mut commands: Commands, asset_server: Res<AssetServer>
             ));
             parent.spawn((
                 HudModeText,
-                Text::new("Mode: Free-Fly"),
+                Text::new("Mode: Ground Walk"),
                 TextFont {
                     font: font.clone().into(),
                     font_size: FontSize::Px(12.0),
@@ -69,7 +69,7 @@ pub fn setup_explorer_hud(mut commands: Commands, asset_server: Res<AssetServer>
                 TextColor(Color::srgb(0.76, 0.82, 0.76)),
             ));
             parent.spawn((
-                Text::new("WASD move · Shift sprint · Drag look · F walk/fly · 1-9/0 views · H HUD"),
+                Text::new("WASD move · Shift sprint · Space jump · Drag look · F walk/fly · 1-9/0 views · H HUD"),
                 TextFont {
                     font: font.into(),
                     font_size: FontSize::Px(11.0),
@@ -108,11 +108,19 @@ pub fn update_explorer_hud(
     ));
     let zone = zone_name_at(&terrain.0, map_pt);
 
-    if let Ok(mut text) = zone_texts.single_mut() {
+    if let Ok(mut text) = zone_texts.single_mut()
+        && text.as_str() != zone
+    {
         **text = zone.to_string();
     }
     if let Ok(mut text) = mode_texts.single_mut() {
-        let mode = if ctrl.free_fly { "Free-Fly" } else { "Ground Walk" };
+        let mode = if ctrl.free_fly {
+            "Free-Fly"
+        } else if ctrl.in_water {
+            "Floating on Water"
+        } else {
+            "Ground Walk"
+        };
         let fps = diagnostics
             .get(&FrameTimeDiagnosticsPlugin::FPS)
             .and_then(|d| d.smoothed())
