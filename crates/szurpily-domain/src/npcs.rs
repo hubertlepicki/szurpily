@@ -206,11 +206,19 @@ impl NpcActor {
 
 /// Checks if a drop-in `.glb` character model exists at `assets/models/npcs/<role_slug>.glb`.
 pub fn resolve_npc_override(assets_dir: &Path, role: NpcRole) -> Option<String> {
-    let rel = format!("models/npcs/{}.glb", role.override_slug());
-    if assets_dir.join(&rel).is_file() {
-        Some(rel)
-    } else {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (assets_dir, role);
         None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let rel = format!("models/npcs/{}.glb", role.override_slug());
+        if assets_dir.join(&rel).is_file() {
+            Some(rel)
+        } else {
+            None
+        }
     }
 }
 

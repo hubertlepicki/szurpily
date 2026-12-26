@@ -1,7 +1,6 @@
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
+use std::collections::HashSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Path, PathBuf};
 
 use bevy::{
     image::{
@@ -13,6 +12,7 @@ use bevy::{
     render::render_resource::{TextureDimension, TextureFormat, TextureUsages},
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn workspace_root() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest_dir
@@ -23,7 +23,14 @@ pub fn workspace_root() -> PathBuf {
 }
 
 pub fn workspace_assets_dir() -> String {
-    workspace_root().join("assets").to_string_lossy().into_owned()
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        workspace_root().join("assets").to_string_lossy().into_owned()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        "assets".to_string()
+    }
 }
 
 pub fn load_repeating_texture(

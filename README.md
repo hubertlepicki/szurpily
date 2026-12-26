@@ -14,7 +14,7 @@ An archaeologically grounded, explorable 3D reconstruction of the Yotvingian (*J
   - **Podgrodzie & Noble *Zagroda* (Site 4 South/West):** 22 organically rotated fenced homestead yards + 6 satellite farmsteads around the lakes with `7 m × 6 m` notched-log dwellings on sloped earthen-turf pads and low glacial fieldstone/corner boulder *podwalina* footings, post-built barns, elevated granaries, haystacks, firewood stacks, vegetable plots, and curved timber boardwalks; plus the palisaded Noble *Zagroda* (`11 m × 7 m` chief's hall).
   - **Site 3b & Site 12:** 13 log dwellings and 8 outbuildings clustered around the natural glacial retention pond on Góra Zamkowa's east slope with a water-drawing deck and track to the Lower SE Gate; Site 12 eastern stone-earth rampart & gatehouse spanning between Lake Szurpiły and Lake Jegłówek.
   - **Waterfront & Lakeside Fisheries:** Expanded Lake Kluczysko T-head boat landing, Lake Szurpiły East Fishing Pier below Podgrodzie, Lake Szurpiły North Fishing Pier below Site 3b, wooden A-frame net-drying racks (*kozły*) with woven hemp nets and stone sinkers, stone-ringed fish-smoking hearths, and moored/beached oak dugout canoes (*dłubanki*).
-  - **Living World (1270 AD NPCs, Cavalry, Fishermen, Beekeeper & Livestock):** 39 historically dressed NPCs running continuous daily routines across Targowisko (blacksmith Gintaras, potter Jurgis, Yotvingian/Mazovian/Ruthenian merchants, shoppers), Podgrodzie & Noble *Zagroda* (Elder Vykintas, Dobrawa, **beekeeper Žygimantas** tending 10 hollowed-log beehives, villagers), Góra Zamkowa & Site 12 (bridge sentry Kęstutis, majdan retinue warrior Skirgaila, guards), **4 mounted Yotvingian warriors** riding rigged CC0 warhorses, and **7 fishermen** (pier anglers, shore net-menders, and boatmen paddling dugouts on both lakes). Every NPC carries a dialogue-ready `DialogueReadyNpc` component (`id`, `display_name`, `role`, `faction`, `district`, `topic_id`, `interaction_radius_m`) prepared for future conversation UI. Pastures, yards, and lakes are populated by 42 animated 1270 livestock & wildlife actors (rigged CC0 horses and horned cattle/bulls, sculpted woolly sheep flocks, woodland swine, pecking chickens, and gliding lakeside waterbirds).
+  - **Living World (1270 AD NPCs, Wall Guards, Cavalry, Children, Fishermen, Beekeeper & Livestock):** 71 historically dressed NPCs running continuous daily routines across Targowisko (blacksmith Gintaras, potter Jurgis, Yotvingian/Mazovian/Ruthenian merchants, shoppers), Podgrodzie & Noble *Zagroda* (Elder Vykintas, Dobrawa, **beekeeper Žygimantas** tending 10 hollowed-log beehives, villagers), Góra Zamkowa & Site 12 (**14 elevated wall & watchtower guards** manning the lower/upper rampart fighting galleries, Site 12 rampart, and Majdan / Lake Jegłówek / Eastern Ridge watchtowers, plus gate and bridge sentries), **8 mounted Yotvingian warriors** riding rigged CC0 warhorses (including 4 patrolling outside the walls), **14 village children** playing tag and helping with chores, and **7 fishermen** (pier anglers, shore net-menders, and boatmen paddling dugouts on both lakes). Every NPC carries a dialogue-ready `DialogueReadyNpc` component (`id`, `display_name`, `role`, `faction`, `district`, `topic_id`, `interaction_radius_m`) prepared for future conversation UI. Pastures, yards, and lakes are populated by 42 animated 1270 livestock & wildlife actors (rigged CC0 horses and horned cattle/bulls, sculpted woolly sheep flocks, woodland swine, pecking chickens, and gliding lakeside waterbirds).
   - **Wider Landscape:** 30 terrain-draped furrowed arable grain fields (barley, rye, oats & ploughed three-field fallow strips) with harvested stooks, Yotvingian log-hive apiaries, Mosiężysko cremation stone settings (Site 8a), Pustelnia peninsula & timber causeway pilings, Lake Jegłówek & eastern ridge watchtowers, and 5-species Baltic mixed forest (Scots pine, Norway spruce, oak, silver birch, black alder).
 
 ## Setup & Asset Fetching
@@ -41,13 +41,30 @@ cargo run --release -p szurpily-app -- --preset targowisko-market
 
 | Input | Action |
 |---|---|
-| `W` `A` `S` `D` / Arrow keys | Move (walk along terrain/bridge/piers or free-fly) |
+| `W` `A` `S` `D` / Arrow keys | Move (defaults to **Ground Walk** on the Targowisko market road with solid building/stall/fence/rampart collisions and automatic water floating on lakes/canal) |
+| `Space` | Jump (in Ground Walk / Floating on Water) or Ascend (in Free-Fly) |
 | `Shift` | Sprint |
 | Left/Right mouse drag | Look around |
-| `F` | Toggle **Ground Walk** (clamped to terrain, canal bridge & fishing pier decks) / **Free-Fly** |
-| `Space` / `E` and `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
+| `F` | Toggle **Ground Walk** / **Free-Fly** |
+| `E` / `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
 | `1`–`9`, `0` | Jump to the 10 canonical historical viewpoints |
 | `H` | Toggle minimal district/FPS/controls HUD overlay |
+
+## WebAssembly (WASM) & GitHub Pages
+
+The repository builds a browser-playable WebAssembly + WebGL2 static site deployed automatically to GitHub Pages via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`:
+
+```bash
+# Local WASM build (requires rustup target `wasm32-unknown-unknown` and matching `wasm-bindgen-cli`)
+rustup target add wasm32-unknown-unknown
+cargo build --profile wasm-release --target wasm32-unknown-unknown -p szurpily-app
+wasm-bindgen --no-typescript --target web --out-dir dist --out-name szurpily_app \
+  target/wasm32-unknown-unknown/wasm-release/szurpily-app.wasm
+python3 scripts/prepare_web_dist.py --out-dir dist
+
+# Serve locally on http://localhost:8000
+python3 -m http.server -d dist 8000
+```
 
 ## Drop-In `.glb` Prop & Character Overrides
 

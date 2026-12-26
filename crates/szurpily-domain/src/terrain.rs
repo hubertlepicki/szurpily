@@ -102,25 +102,33 @@ impl TerrainSampler {
         let dir = gis_dir.as_ref();
         let meta_text = fs::read_to_string(dir.join("szurpily_gis_meta.json"))
             .map_err(|err| format!("failed reading szurpily_gis_meta.json: {err}"))?;
-        let min_elev_m = extract_json_f32(&meta_text, "\"min_elev_m\"")?;
-        let max_elev_m = extract_json_f32(&meta_text, "\"max_elev_m\"")?;
-        let base_water_elev_m = extract_json_f32(&meta_text, "\"base_water_elev_m\"")?;
-        let grid_size = extract_json_f32(&meta_text, "\"grid_size\"")? as usize;
-
         let core_bytes = fs::read(dir.join("szurpily_core_1m.bin"))
             .map_err(|err| format!("failed reading szurpily_core_1m.bin: {err}"))?;
         let outer_bytes = fs::read(dir.join("szurpily_outer_4m.bin"))
             .map_err(|err| format!("failed reading szurpily_outer_4m.bin: {err}"))?;
 
+        Self::load_from_bytes(&meta_text, &core_bytes, &outer_bytes)
+    }
+
+    pub fn load_from_bytes(
+        meta_text: &str,
+        core_bytes: &[u8],
+        outer_bytes: &[u8],
+    ) -> Result<Self, String> {
+        let min_elev_m = extract_json_f32(meta_text, "\"min_elev_m\"")?;
+        let max_elev_m = extract_json_f32(meta_text, "\"max_elev_m\"")?;
+        let base_water_elev_m = extract_json_f32(meta_text, "\"base_water_elev_m\"")?;
+        let grid_size = extract_json_f32(meta_text, "\"grid_size\"")? as usize;
+
         let core = HeightGrid::from_le_bytes(
-            &core_bytes,
+            core_bytes,
             grid_size,
             CORE_WORLD_SIZE_M,
             min_elev_m,
             max_elev_m,
         )?;
         let outer = HeightGrid::from_le_bytes(
-            &outer_bytes,
+            outer_bytes,
             grid_size,
             OUTER_WORLD_SIZE_M,
             min_elev_m,
@@ -546,6 +554,30 @@ mod tests {
                 (inside_n - outside_n).abs() < 0.75,
                 "north boundary seam at east={offset}: inside={inside_n}, outside={outside_n}"
             );
+        }
+    }
+
+    #[test]
+    fn loads_real_lidar_from_in_memory_bytes_for_wasm() {
+        let dir = gis_dir();
+        let from_dir = TerrainSampler::load_from_gis_dir(&dir).unwrap();
+        let meta = fs::read_to_string(dir.join("szurpily_gis_meta.json")).unwrap();
+        let core = fs::read(dir.join("szurpily_core_1m.bin")).unwrap();
+        let outer = fs::read(dir.join("szurpily_outer_4m.bin")).unwrap();
+        let from_bytes = TerrainSampler::load_from_bytes(&meta, &core, &outer).unwrap();
+
+        let marks = landmarks();
+        for pt in [
+            marks.summit,
+            marks.targowisko_market,
+            marks.canal_crossing,
+            MapPoint::new(720.0, -340.0),
+        ] {
+            assert!(
+                (from_dir.world_y(pt) - from_bytes.world_y(pt)).abs() < 1e-6,
+                "elevation mismatch at {pt:?}"
+            );
+            assert_eq!(from_dir.lake_index_at(pt), from_bytes.lake_index_at(pt));
         }
     }
 

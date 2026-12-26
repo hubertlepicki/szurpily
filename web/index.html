@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Szurpiły · 1270 AD — Rekonstrukcja 3D grodu Jaćwingów</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: rgba(16, 22, 27, 0.86);
+      --gold: #e5c67b;
+      --text: #ece7dc;
+      --muted: #b5b2a8;
+      --border: rgba(229, 198, 123, 0.28);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    #szurpily-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+    }
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      padding: 2rem;
+      text-align: center;
+      background: radial-gradient(circle at 50% 35%, #1d2a34 0%, #0d1217 75%);
+      transition: opacity 0.6s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .crest {
+      font-size: 0.8rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .subtitle {
+      max-width: 38rem;
+      line-height: 1.55;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 3px solid rgba(229, 198, 123, 0.2);
+      border-top-color: var(--gold);
+      animation: spin 0.9s linear infinite;
+      margin-top: 0.4rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #status-line {
+      font-size: 0.9rem;
+      color: var(--gold);
+    }
+    #error-box {
+      display: none;
+      max-width: 36rem;
+      padding: 1rem 1.25rem;
+      border: 1px solid #d96b5b;
+      border-radius: 8px;
+      background: rgba(90, 24, 20, 0.72);
+      color: #ffd9d2;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="szurpily-canvas" tabindex="0"></canvas>
+  </div>
+
+  <div id="loading-overlay">
+    <div class="crest">Suwalski Park Krajobrazowy · Faza I (M. Engel)</div>
+    <h1>Szurpiły · 1270 AD</h1>
+    <p class="subtitle">
+      Rekonstrukcja 3D zespołu osadniczego i grodu Jaćwingów na Górze Zamkowej
+      w oparciu o dane LiDAR GUGiK 1 m oraz badania archeologiczne.
+    </p>
+    <div class="spinner" id="spinner"></div>
+    <div id="status-line">Pobieranie modułu WebAssembly i terenu LiDAR…</div>
+    <div id="error-box"></div>
+  </div>
+
+  <script type="module">
+    const overlay = document.getElementById("loading-overlay");
+    const statusLine = document.getElementById("status-line");
+    const spinner = document.getElementById("spinner");
+    const errorBox = document.getElementById("error-box");
+    const canvas = document.getElementById("szurpily-canvas");
+
+    canvas.addEventListener("pointerdown", () => canvas.focus());
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    function showError(msg) {
+      spinner.style.display = "none";
+      statusLine.textContent = "Nie udało się uruchomić widoku 3D";
+      errorBox.style.display = "block";
+      errorBox.textContent = msg;
+    }
+
+    const probe = document.createElement("canvas");
+    const gl = probe.getContext("webgl2");
+    if (!gl) {
+      showError("Twoja przeglądarka nie obsługuje WebGL2, który jest wymagany do renderowania Szurpił 3D.");
+    } else {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      import("./szurpily_app.js")
+        .then(async (mod) => {
+          statusLine.textContent = "Inicjalizacja świata 1270 r. (Góra Zamkowa, Targowisko, Podgrodzie)…";
+          try {
+            await mod.default();
+          } catch (err) {
+            // Bevy's winit loop intentionally throws a control-flow sentinel exception on wasm32.
+            const msg = String(err || "");
+            if (!msg.includes("Using exceptions for control flow")) {
+              throw err;
+            }
+          }
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              overlay.classList.add("hidden");
+              canvas.focus();
+            });
+          });
+        })
+        .catch((err) => {
+          console.error("Szurpily WASM startup error:", err);
+          showError(`Błąd uruchamiania WebAssembly: ${err?.message || err}`);
+        });
+    }
+  </script>
+</body>
+</html>
