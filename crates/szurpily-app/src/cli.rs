@@ -1,5 +1,8 @@
 use std::path::PathBuf;
-use szurpily_domain::presets::{CameraPreset, canonical_presets, find_preset};
+use szurpily_domain::{
+    i18n::Language,
+    presets::{CameraPreset, canonical_presets, find_preset},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunMode {
@@ -21,6 +24,7 @@ pub struct AppConfig {
     pub width: u32,
     pub height: u32,
     pub capture_with_hud: bool,
+    pub language: Language,
 }
 
 impl Default for AppConfig {
@@ -32,6 +36,7 @@ impl Default for AppConfig {
             width: 1280,
             height: 720,
             capture_with_hud: false,
+            language: Language::Pl,
         }
     }
 }
@@ -71,6 +76,14 @@ where
             }
             "--with-hud" => {
                 config.capture_with_hud = true;
+            }
+            "--lang" => {
+                i += 1;
+                let value = items
+                    .get(i)
+                    .ok_or_else(|| "--lang requires 'pl' or 'en'".to_string())?;
+                config.language = Language::parse_code(value)
+                    .ok_or_else(|| format!("unknown language: {value} (expected 'pl' or 'en')"))?;
             }
             "--out-dir" => {
                 i += 1;
@@ -193,7 +206,7 @@ pub fn smithy_closeup_preset() -> CameraPreset {
     CameraPreset {
         id: "smithy-closeup",
         filename: "smithy-closeup.png",
-        label: "Targowisko Blacksmith Smithy Interior",
+        label: "Market Square Blacksmith Smithy Interior",
         eye_map: szurpily_domain::coordinates::MapPoint::new(-77.5, 22.8),
         eye_height_above_datum_m: 18.8,
         target_map: szurpily_domain::coordinates::MapPoint::new(-72.0, 26.0),
@@ -225,6 +238,7 @@ mod tests {
         assert_eq!(cfg.width, 1280);
         assert_eq!(cfg.height, 720);
         assert!(!cfg.capture_with_hud);
+        assert_eq!(cfg.language, Language::Pl);
         assert_eq!(
             cfg.mode,
             RunMode::Interactive {
@@ -237,9 +251,18 @@ mod tests {
             "--capture-preset",
             "targowisko-market",
             "--with-hud",
+            "--lang",
+            "en",
         ])
         .unwrap();
         assert!(with_hud.capture_with_hud);
+        assert_eq!(with_hud.language, Language::En);
+
+        let pl_cfg = parse_args(["szurpily-app", "--lang", "pl"]).unwrap();
+        assert_eq!(pl_cfg.language, Language::Pl);
+
+        assert!(parse_args(["szurpily-app", "--lang"]).is_err());
+        assert!(parse_args(["szurpily-app", "--lang", "fr"]).is_err());
     }
 
     #[test]

@@ -4,6 +4,7 @@ use crate::{
     architecture::BuildingKind,
     coordinates::{MapPoint, landmarks},
     hillfort::{bridge_deck_world_y_between, plan_hillfort},
+    i18n::{Language, ZoneId},
     presets::CameraPreset,
     settlement::SettlementPlan,
     terrain::{SITE_3B_POND_WATER_WORLD_Y, TerrainSampler},
@@ -246,7 +247,7 @@ pub fn default_market_spawn_preset(sampler: &TerrainSampler) -> CameraPreset {
     CameraPreset {
         id: "targowisko-road-spawn",
         filename: "targowisko-road-spawn.png",
-        label: "Targowisko Market Road (Walk Start)",
+        label: "Market Square Road (Walk Start)",
         eye_map: spawn,
         eye_height_above_datum_m: eye_y,
         target_map: target,
@@ -255,51 +256,56 @@ pub fn default_market_spawn_preset(sampler: &TerrainSampler) -> CameraPreset {
     }
 }
 
-/// Identifies the historical 1270 Szurpiły district or landscape zone at `point`.
-pub fn zone_name_at(sampler: &TerrainSampler, point: MapPoint) -> &'static str {
+/// Identifies the canonical 1270 Szurpiły historical zone or glacial lake at `point`.
+pub fn zone_id_at(sampler: &TerrainSampler, point: MapPoint) -> ZoneId {
     let marks = landmarks();
     if point.distance_to(marks.summit) <= 38.0 {
-        return "Góra Zamkowa — Upper Majdan";
+        return ZoneId::UpperCitadel;
     }
     if point.distance_to(marks.summit) <= 108.0 {
-        return "Góra Zamkowa — Lower Bailey & Ramparts";
+        return ZoneId::LowerBailey;
     }
     if point.distance_to(marks.canal_crossing) <= 28.0
         || point.distance_to(marks.south_bridgehead) <= 22.0
     {
-        return "Przekop Canal & Oak Trestle Bridge";
+        return ZoneId::DefensiveCanalBridge;
     }
     if point.distance_to(marks.noble_zagroda) <= 26.0 {
-        return "Noble Zagroda Compound";
+        return ZoneId::NobleEstate;
     }
     if point.distance_to(marks.targowisko_market) <= 44.0 {
-        return "Targowisko Market & Craft Quarter";
+        return ZoneId::MarketCraftQuarter;
     }
     if point.distance_to(marks.site_3b_pond) <= 68.0 {
-        return "Site 3b — Eastern Kettle-Pond Settlement";
+        return ZoneId::EasternPondSettlement;
     }
     if point.distance_to(marks.site_12_rampart) <= 46.0 {
-        return "Site 12 — Czajewszczyzna Rampart";
+        return ZoneId::EasternFrontierRampart;
     }
     if point.distance_to(marks.mosiezysko) <= 32.0 {
-        return "Mosiężysko Cremation Ground (Site 8a)";
+        return ZoneId::MosiezyskoCremationGround;
     }
     if point.distance_to(marks.podgrodzie_homesteads) <= 95.0 {
-        return "Podgrodzie Homesteads";
+        return ZoneId::LowerSettlement;
     }
     if point.distance_to(marks.pustelnia) <= 90.0 {
-        return "Pustelnia Wooded Peninsula";
+        return ZoneId::PustelniaPeninsula;
     }
     if let Some(basin) = sampler.water_basin_id(point) {
         return match basin {
-            "szurpily_czarne" => "Lake Szurpiły",
-            "jeglowek" => "Lake Jegłówek",
-            "kluczysko" => "Lake Kluczysko",
-            "tchliczysko" => "Lake Tchliczysko",
-            _ => "Glacial Lake",
+            "szurpily_czarne" => ZoneId::LakeSzurpily,
+            "jeglowek" => ZoneId::LakeJeglowek,
+            "kluczysko" => ZoneId::LakeKluczysko,
+            "tchliczysko" => ZoneId::LakeTchliczysko,
+            _ => ZoneId::LakeSzurpily,
         };
     }
-    "Suwałki Baltic Woodland & Arable Slopes"
+    ZoneId::WoodlandFarmland
+}
+
+/// Identifies the natural English name of the historical 1270 Szurpiły district at `point`.
+pub fn zone_name_at(sampler: &TerrainSampler, point: MapPoint) -> &'static str {
+    zone_id_at(sampler, point).title(Language::En)
 }
 
 pub fn plan_micro_props(sampler: &TerrainSampler, settlement: &SettlementPlan) -> MicroPropPlan {
@@ -647,13 +653,72 @@ mod tests {
             }
         }
 
-        // District zone identification covers major historical landmarks
-        assert!(zone_name_at(&sampler, marks.summit).contains("Majdan"));
-        assert!(zone_name_at(&sampler, marks.targowisko_market).contains("Targowisko"));
-        assert!(zone_name_at(&sampler, marks.noble_zagroda).contains("Zagroda"));
-        assert!(zone_name_at(&sampler, marks.podgrodzie_homesteads).contains("Podgrodzie"));
-        assert!(zone_name_at(&sampler, marks.site_3b_pond).contains("Site 3b"));
-        assert!(zone_name_at(&sampler, marks.canal_crossing).contains("Bridge"));
+        // District zone identification covers all 15 historical landmarks & glacial lakes in PL and EN
+        assert_eq!(zone_id_at(&sampler, marks.summit), ZoneId::UpperCitadel);
+        assert_eq!(
+            zone_id_at(&sampler, MapPoint::new(marks.summit.east_m + 60.0, marks.summit.north_m)),
+            ZoneId::LowerBailey
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.canal_crossing),
+            ZoneId::DefensiveCanalBridge
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.south_bridgehead),
+            ZoneId::DefensiveCanalBridge
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.targowisko_market),
+            ZoneId::MarketCraftQuarter
+        );
+        assert_eq!(zone_id_at(&sampler, marks.noble_zagroda), ZoneId::NobleEstate);
+        assert_eq!(
+            zone_id_at(&sampler, marks.podgrodzie_homesteads),
+            ZoneId::LowerSettlement
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.site_3b_pond),
+            ZoneId::EasternPondSettlement
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.site_12_rampart),
+            ZoneId::EasternFrontierRampart
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.mosiezysko),
+            ZoneId::MosiezyskoCremationGround
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.pustelnia),
+            ZoneId::PustelniaPeninsula
+        );
+        for lake in crate::coordinates::lakes() {
+            let expected = match lake.id {
+                "szurpily_czarne" => ZoneId::LakeSzurpily,
+                "jeglowek" => ZoneId::LakeJeglowek,
+                "kluczysko" => ZoneId::LakeKluczysko,
+                "tchliczysko" => ZoneId::LakeTchliczysko,
+                other => panic!("unexpected lake id: {other}"),
+            };
+            assert_eq!(
+                zone_id_at(&sampler, lake.seed),
+                expected,
+                "lake seed for {} should resolve to {expected:?}",
+                lake.name
+            );
+        }
+        assert_eq!(
+            zone_id_at(&sampler, MapPoint::new(-420.0, -420.0)),
+            ZoneId::WoodlandFarmland
+        );
+        assert_eq!(
+            zone_name_at(&sampler, marks.targowisko_market),
+            "Market Square & Craft Quarter"
+        );
+        assert_eq!(
+            zone_id_at(&sampler, marks.targowisko_market).title(Language::Pl),
+            "Targowisko i dzielnica rzemieślnicza"
+        );
         assert_eq!(
             zone_name_at(&sampler, MapPoint::new(-292.0, 482.0)),
             "Lake Tchliczysko"

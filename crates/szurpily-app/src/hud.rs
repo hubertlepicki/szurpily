@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use bevy::{
     asset::RenderAssetUsages,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
@@ -9,10 +11,15 @@ use bevy::{
 use szurpily_domain::{
     controls::rising_edge,
     coordinates::{WorldPoint, world_to_map},
-    props::zone_name_at,
+    i18n::{Language, ui_strings},
+    props::zone_id_at,
 };
 
 use crate::{camera::ExplorerCamera, terrain_builder::TerrainResource};
+
+/// Active UI language resource (defaults to Polish; toggleable via `PL | EN` HUD button or `L` key).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct ActiveLanguage(pub Language);
 
 const PANEL_BG: Color = Color::srgba(0.08, 0.07, 0.06, 0.72);
 const BTN_IDLE_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.72);
@@ -23,14 +30,16 @@ const BTN_BORDER: Color = Color::srgba(0.88, 0.76, 0.48, 0.34);
 #[derive(Component)]
 pub struct HudOverlayRoot;
 
-#[derive(Component)]
-pub struct HudZoneText;
-
-#[derive(Component)]
-pub struct HudModeText;
-
-#[derive(Component)]
-pub struct HudFlyBtnText;
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudTextSlot {
+    Title,
+    Zone,
+    Mode,
+    ControlsLegend,
+    JumpBtn,
+    FlyBtn,
+    LangBtn,
+}
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TouchControlAction {
@@ -40,6 +49,13 @@ pub enum TouchControlAction {
     TurnRight,
     Jump,
     ToggleFly,
+    ToggleLanguage,
+}
+
+impl TouchControlAction {
+    const fn is_one_shot_toggle(self) -> bool {
+        matches!(self, Self::ToggleFly | Self::ToggleLanguage)
+    }
 }
 
 /// Aggregated state of on-screen touch/click HUD buttons for the current frame.
@@ -52,12 +68,16 @@ pub struct VirtualControlsState {
     pub jump_held: bool,
     pub jump_just_pressed: bool,
     pub toggle_fly_just_pressed: bool,
+    pub toggle_lang_just_pressed: bool,
     /// Latched true when Left Mouse Button was pressed while over a HUD button; held until release.
     pub mouse_captured_by_ui: bool,
+    /// Specific HUD button where the current LMB press began (prevents cross-button/re-entry misfires).
+    captured_mouse_action: Option<TouchControlAction>,
     /// Up to 4 active touch IDs that originated on HUD buttons (persisted until released).
     pub ui_touch_ids: [Option<u64>; 4],
     prev_jump_held: bool,
     prev_fly_held: bool,
+    prev_lang_held: bool,
 }
 
 impl VirtualControlsState {
@@ -100,6 +120,7 @@ pub fn setup_explorer_hud(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
+    lang: Res<ActiveLanguage>,
 ) {
     // Load full-Latin Noto Sans so Polish diacritics (ą ć ę ł ń ó ś ź ż) render cleanly in HUD.
     let font: Handle<Font> = asset_server.load("fonts/NotoSans-Regular.ttf");
@@ -107,6 +128,7 @@ pub fn setup_explorer_hud(
     let icon_down = images.add(build_arrow_icon_image(ArrowDir::Down));
     let icon_left = images.add(build_arrow_icon_image(ArrowDir::Left));
     let icon_right = images.add(build_arrow_icon_image(ArrowDir::Right));
+    let strings = ui_strings(lang.0);
 
     // Full-screen transparent HUD container (toggled together via H key)
     commands
@@ -122,13 +144,14 @@ pub fn setup_explorer_hud(
             Pickable::IGNORE,
         ))
         .with_children(|root| {
-            // 1. Top-left title, zone, telemetry & controls card
+            // 1. Top-left title + PL/EN language switch, zone, telemetry & controls card
             root.spawn((
                 Name::new("Explorer HUD Info Card"),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(16.0),
                     top: Val::Px(16.0),
+                    min_width: Val::Px(540.0),
                     padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(4.0),
@@ -138,18 +161,57 @@ pub fn setup_explorer_hud(
                 BackgroundColor(PANEL_BG),
             ))
             .with_children(|parent| {
+                parent
+                    .spawn((
+                        Node {
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(14.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|header| {
+                        header.spawn((
+                            HudTextSlot::Title,
+                            Text::new(strings.app_title),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: FontSize::Px(16.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.95, 0.87, 0.68)),
+                        ));
+                        header
+                            .spawn((
+                                TouchControlAction::ToggleLanguage,
+                                Node {
+                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(BTN_BORDER),
+                                BackgroundColor(BTN_IDLE_BG),
+                            ))
+                            .with_children(|pill| {
+                                pill.spawn((
+                                    HudTextSlot::LangBtn,
+                                    Text::new(strings.lang_badge),
+                                    TextFont {
+                                        font: font.clone().into(),
+                                        font_size: FontSize::Px(11.5),
+                                        ..default()
+                                    },
+                                    TextColor(Color::srgb(0.95, 0.87, 0.68)),
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                    });
                 parent.spawn((
-                    Text::new("SZURPIŁY · 1270 AD"),
-                    TextFont {
-                        font: font.clone().into(),
-                        font_size: FontSize::Px(16.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.95, 0.87, 0.68)),
-                ));
-                parent.spawn((
-                    HudZoneText,
-                    Text::new("Góra Zamkowa & Settlement Complex"),
+                    HudTextSlot::Zone,
+                    Text::new(""),
                     TextFont {
                         font: font.clone().into(),
                         font_size: FontSize::Px(14.0),
@@ -158,8 +220,8 @@ pub fn setup_explorer_hud(
                     TextColor(Color::srgb(0.94, 0.94, 0.92)),
                 ));
                 parent.spawn((
-                    HudModeText,
-                    Text::new("Mode: Ground Walk"),
+                    HudTextSlot::Mode,
+                    Text::new(""),
                     TextFont {
                         font: font.clone().into(),
                         font_size: FontSize::Px(12.0),
@@ -168,7 +230,8 @@ pub fn setup_explorer_hud(
                     TextColor(Color::srgb(0.76, 0.82, 0.76)),
                 ));
                 parent.spawn((
-                    Text::new("WASD move · Arrows walk/turn · Shift sprint · Space jump · Drag look · F walk/fly · 1-9/0 views · H HUD"),
+                    HudTextSlot::ControlsLegend,
+                    Text::new(strings.controls_legend),
                     TextFont {
                         font: font.clone().into(),
                         font_size: FontSize::Px(11.0),
@@ -223,8 +286,20 @@ pub fn setup_explorer_hud(
                 Pickable::IGNORE,
             ))
             .with_children(|actions| {
-                spawn_label_button(actions, TouchControlAction::Jump, "Jump", font.clone(), false);
-                spawn_label_button(actions, TouchControlAction::ToggleFly, "Fly", font, true);
+                spawn_label_button(
+                    actions,
+                    TouchControlAction::Jump,
+                    strings.btn_jump,
+                    font.clone(),
+                    HudTextSlot::JumpBtn,
+                );
+                spawn_label_button(
+                    actions,
+                    TouchControlAction::ToggleFly,
+                    strings.btn_fly,
+                    font,
+                    HudTextSlot::FlyBtn,
+                );
             });
         });
 }
@@ -267,7 +342,7 @@ fn spawn_label_button(
     action: TouchControlAction,
     label: &str,
     font: Handle<Font>,
-    is_fly_toggle: bool,
+    slot: HudTextSlot,
 ) {
     parent
         .spawn((
@@ -285,7 +360,8 @@ fn spawn_label_button(
             BackgroundColor(BTN_IDLE_BG),
         ))
         .with_children(|btn| {
-            let mut txt = btn.spawn((
+            btn.spawn((
+                slot,
                 Text::new(label),
                 TextFont {
                     font: font.into(),
@@ -295,9 +371,6 @@ fn spawn_label_button(
                 TextColor(Color::srgb(0.95, 0.87, 0.68)),
                 Pickable::IGNORE,
             ));
-            if is_fly_toggle {
-                txt.insert(HudFlyBtnText);
-            }
         });
 }
 
@@ -328,11 +401,14 @@ pub fn update_virtual_controls_system(
         .unwrap_or(false);
     if hud_hidden {
         state.mouse_captured_by_ui = false;
+        state.captured_mouse_action = None;
         state.ui_touch_ids = [None; 4];
         state.jump_just_pressed = false;
         state.toggle_fly_just_pressed = false;
+        state.toggle_lang_just_pressed = false;
         state.prev_jump_held = false;
         state.prev_fly_held = false;
+        state.prev_lang_held = false;
         return;
     }
 
@@ -350,17 +426,21 @@ pub fn update_virtual_controls_system(
 
     let mouse_down = mouse_buttons.pressed(MouseButton::Left);
     let mouse_just_pressed = mouse_buttons.just_pressed(MouseButton::Left);
-    if !mouse_down {
+    // Support single-frame trackpad/mouse clicks (press + release within one frame)
+    let mouse_active = mouse_down || mouse_just_pressed;
+    if !mouse_active {
         state.mouse_captured_by_ui = false;
+        state.captured_mouse_action = None;
     }
 
     // First pass: latch newly started mouse/touch presses that originate on a HUD button
     if mouse_just_pressed
         && let Some(cp) = cursor_phys
     {
-        for (_, computed, ui_tf, _) in &buttons {
+        for (&action, computed, ui_tf, _) in &buttons {
             if !computed.is_empty() && computed.contains_point(*ui_tf, cp) {
                 state.mouse_captured_by_ui = true;
+                state.captured_mouse_action = Some(action);
                 break;
             }
         }
@@ -376,12 +456,19 @@ pub fn update_virtual_controls_system(
     }
 
     let mut fly_held = false;
+    let mut lang_held = false;
 
     // Second pass: evaluate held/just-tapped UI-owned pointers against each button
     for (&action, computed, ui_tf, mut bg) in &mut buttons {
         let valid = !computed.is_empty();
         let cursor_over = valid && cursor_phys.is_some_and(|cp| computed.contains_point(*ui_tf, cp));
-        let mut pressed = state.mouse_captured_by_ui && mouse_down && cursor_over;
+        let mouse_hits = if action.is_one_shot_toggle() {
+            // One-shot toggles only stay pressed while the original button owns the mouse press
+            state.mouse_captured_by_ui && mouse_active && state.captured_mouse_action == Some(action)
+        } else {
+            state.mouse_captured_by_ui && mouse_active && cursor_over
+        };
+        let mut pressed = mouse_hits;
 
         if valid {
             // Check sustained UI-owned touches AND fast single-frame taps (Started+Ended in one frame)
@@ -396,8 +483,7 @@ pub fn update_virtual_controls_system(
             }
         }
 
-        if pressed {
-            *bg = BackgroundColor(BTN_PRESSED_BG);
+        let desired_bg = if pressed {
             match action {
                 TouchControlAction::Forward => state.forward = true,
                 TouchControlAction::Backward => state.backward = true,
@@ -405,81 +491,132 @@ pub fn update_virtual_controls_system(
                 TouchControlAction::TurnRight => state.turn_right = true,
                 TouchControlAction::Jump => state.jump_held = true,
                 TouchControlAction::ToggleFly => fly_held = true,
+                TouchControlAction::ToggleLanguage => lang_held = true,
             }
+            BackgroundColor(BTN_PRESSED_BG)
         } else if cursor_over && !mouse_down {
-            *bg = BackgroundColor(BTN_HOVER_BG);
+            BackgroundColor(BTN_HOVER_BG)
         } else {
-            *bg = BackgroundColor(BTN_IDLE_BG);
-        }
+            BackgroundColor(BTN_IDLE_BG)
+        };
+        bg.set_if_neq(desired_bg);
+    }
+
+    if !mouse_down {
+        state.mouse_captured_by_ui = false;
+        state.captured_mouse_action = None;
     }
 
     state.jump_just_pressed = rising_edge(state.prev_jump_held, state.jump_held);
     state.toggle_fly_just_pressed = rising_edge(state.prev_fly_held, fly_held);
+    state.toggle_lang_just_pressed = rising_edge(state.prev_lang_held, lang_held);
     state.prev_jump_held = state.jump_held;
     state.prev_fly_held = fly_held;
+    state.prev_lang_held = lang_held;
 }
 
 #[derive(SystemParam)]
-pub struct HudTextQueries<'w, 's> {
-    zone: Query<'w, 's, &'static mut Text, (With<HudZoneText>, Without<HudModeText>, Without<HudFlyBtnText>)>,
-    mode: Query<'w, 's, &'static mut Text, (With<HudModeText>, Without<HudZoneText>, Without<HudFlyBtnText>)>,
-    fly_btn: Query<'w, 's, &'static mut Text, (With<HudFlyBtnText>, Without<HudZoneText>, Without<HudModeText>)>,
+pub struct HudUpdateParams<'w, 's> {
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    terrain: Res<'w, TerrainResource>,
+    diagnostics: Res<'w, DiagnosticsStore>,
+    virtual_controls: Res<'w, VirtualControlsState>,
+    lang: ResMut<'w, ActiveLanguage>,
+    primary_window: Query<'w, 's, &'static mut Window, With<PrimaryWindow>>,
 }
 
 pub fn update_explorer_hud(
-    keys: Res<ButtonInput<KeyCode>>,
-    terrain: Res<TerrainResource>,
-    diagnostics: Res<DiagnosticsStore>,
+    mut params: HudUpdateParams,
     cameras: Query<(&Transform, &ExplorerCamera)>,
     mut root: Query<&mut Visibility, With<HudOverlayRoot>>,
-    mut texts: HudTextQueries,
+    mut texts: Query<(&HudTextSlot, &mut Text)>,
+    mut mode_buf: Local<String>,
 ) {
-    if keys.just_pressed(KeyCode::KeyH)
-        && let Ok(mut vis) = root.single_mut()
-    {
-        *vis = match *vis {
-            Visibility::Hidden => Visibility::Visible,
-            _ => Visibility::Hidden,
-        };
+    let mut hud_hidden = false;
+    if let Ok(mut vis) = root.single_mut() {
+        if params.keys.just_pressed(KeyCode::KeyH) {
+            *vis = match *vis {
+                Visibility::Hidden => Visibility::Visible,
+                _ => Visibility::Hidden,
+            };
+        }
+        hud_hidden = *vis == Visibility::Hidden;
     }
 
-    let Ok((tf, ctrl)) = cameras.single() else {
-        return;
-    };
-    let map_pt = world_to_map(WorldPoint::new(
-        tf.translation.x,
-        tf.translation.y,
-        tf.translation.z,
-    ));
-    let zone = zone_name_at(&terrain.0, map_pt);
-
-    if let Ok(mut text) = texts.zone.single_mut()
-        && text.as_str() != zone
-    {
-        **text = zone.to_string();
-    }
-    if let Ok(mut text) = texts.fly_btn.single_mut() {
-        let desired = if ctrl.free_fly { "Walk" } else { "Fly" };
-        if text.as_str() != desired {
-            **text = desired.to_string();
+    if params.keys.just_pressed(KeyCode::KeyL) || params.virtual_controls.toggle_lang_just_pressed {
+        params.lang.0 = params.lang.0.toggled();
+        if let Ok(mut win) = params.primary_window.single_mut() {
+            let desired = ui_strings(params.lang.0).window_title;
+            if win.title != desired {
+                win.title.clear();
+                win.title.push_str(desired);
+            }
         }
     }
-    if let Ok(mut text) = texts.mode.single_mut() {
-        let mode = if ctrl.free_fly {
-            "Free-Fly"
-        } else if ctrl.in_water {
-            "Floating on Water"
+
+    if hud_hidden {
+        return;
+    }
+
+    let strings = ui_strings(params.lang.0);
+    let cam_info = cameras.single().ok();
+    let (zone_title, fly_label) = if let Some((tf, ctrl)) = cam_info {
+        let map_pt = world_to_map(WorldPoint::new(
+            tf.translation.x,
+            tf.translation.y,
+            tf.translation.z,
+        ));
+        let zone = zone_id_at(&params.terrain.0, map_pt).title(params.lang.0);
+        let fly = if ctrl.free_fly {
+            strings.btn_walk
         } else {
-            "Ground Walk"
+            strings.btn_fly
         };
-        let fps = diagnostics
+        let mode = if ctrl.free_fly {
+            strings.mode_fly
+        } else if ctrl.in_water {
+            strings.mode_water
+        } else {
+            strings.mode_walk
+        };
+        let fps = params
+            .diagnostics
             .get(&FrameTimeDiagnosticsPlugin::FPS)
             .and_then(|d| d.smoothed())
             .unwrap_or(0.0);
-        **text = format!(
-            "Mode: {mode} · {fps:.0} FPS · E {:.0}m  N {:.0}m  Y {:.1}m",
-            map_pt.east_m, map_pt.north_m, tf.translation.y
+        mode_buf.clear();
+        let _ = write!(
+            &mut *mode_buf,
+            "{}: {mode} · {fps:.0} FPS · E {:.0}m  N {:.0}m  Y {:.1}m",
+            strings.mode_label, map_pt.east_m, map_pt.north_m, tf.translation.y
         );
+        (Some(zone), fly)
+    } else {
+        (None, strings.btn_fly)
+    };
+
+    for (&slot, mut text) in &mut texts {
+        let desired = match slot {
+            HudTextSlot::Title => strings.app_title,
+            HudTextSlot::Zone => match zone_title {
+                Some(z) => z,
+                None => continue,
+            },
+            HudTextSlot::Mode => {
+                if cam_info.is_none() {
+                    continue;
+                }
+                mode_buf.as_str()
+            }
+            HudTextSlot::ControlsLegend => strings.controls_legend,
+            HudTextSlot::JumpBtn => strings.btn_jump,
+            HudTextSlot::FlyBtn => fly_label,
+            HudTextSlot::LangBtn => strings.lang_badge,
+        };
+        if text.as_str() != desired {
+            text.0.clear();
+            text.0.push_str(desired);
+        }
     }
 }
 
