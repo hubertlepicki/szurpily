@@ -21,11 +21,12 @@ use szurpily_domain::{
 
 use crate::{
     camera::{ExplorerCamera, PointerLookFrame},
-    dialogue::{DIALOGUE_CHOICE_ACTIVE_BG, DialogueUiState, spawn_dialogue_ui},
+    dialogue::{DIALOGUE_CHOICE_ACTIVE_BG, DialogueUiState, QUEST_CHOICE_IDLE_BG, spawn_dialogue_ui},
     minimap::{
         MinimapBody, MinimapLayoutSlot, MinimapSourcePlans, build_minimap_image,
         build_player_arrow_image, spawn_minimap_panel,
     },
+    quest::{spawn_quest_discovery_toast, spawn_quest_tracker_card},
     terrain_builder::TerrainResource,
 };
 
@@ -75,6 +76,9 @@ pub enum HudTextSlot {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HudLayoutSlot {
     TopLeftColumn,
+    InfoCard,
+    LoreCard,
+    QuestTrackerCard,
     ControlsLegend,
     LoreBody,
     DpadRoot,
@@ -88,6 +92,8 @@ pub enum HudLayoutSlot {
     DescendButton,
     ProximityPrompt,
     DialoguePanel,
+    QuestTrackerBody,
+    DiscoveryToast,
 }
 
 /// Headless captures pass an explicit viewport because they have no primary window.
@@ -98,12 +104,19 @@ pub struct HudViewportSize {
     pub height: f32,
 }
 
-/// Remembers manual Area Lore / Minimap collapse choices across resizes.
+/// Remembers manual Area Lore / Minimap / Quest Tracker collapse choices across resizes.
 #[derive(Resource, Debug, Default)]
 pub struct HudCollapseMemory {
     pub lore_collapsed: Option<bool>,
     pub map_collapsed: Option<bool>,
+    pub quest_collapsed: Option<bool>,
     saw_compact: Option<bool>,
+}
+
+impl HudCollapseMemory {
+    pub fn is_compact(&self) -> bool {
+        self.saw_compact.unwrap_or(false)
+    }
 }
 
 /// Live minimap body size in pixels. The minimap system repositions pins when this changes.
@@ -168,9 +181,11 @@ pub enum TouchControlAction {
     ToggleAreaInfo,
     ToggleMinimap,
     Interact,
+    DialogueQuestChoice,
     DialogueChoice1,
     DialogueChoice2,
     DialogueClose,
+    ToggleQuestTracker,
 }
 
 impl TouchControlAction {
@@ -188,9 +203,11 @@ impl TouchControlAction {
             Self::ToggleAreaInfo => TouchBinding::ToggleAreaInfo,
             Self::ToggleMinimap => TouchBinding::ToggleMinimap,
             Self::Interact => TouchBinding::Interact,
+            Self::DialogueQuestChoice => TouchBinding::DialogueQuestChoice,
             Self::DialogueChoice1 => TouchBinding::DialogueChoice1,
             Self::DialogueChoice2 => TouchBinding::DialogueChoice2,
             Self::DialogueClose => TouchBinding::DialogueClose,
+            Self::ToggleQuestTracker => TouchBinding::ToggleQuestTracker,
         }
     }
 }
@@ -211,9 +228,11 @@ pub struct VirtualControlsState {
     pub toggle_info_just_pressed: bool,
     pub toggle_map_just_pressed: bool,
     pub interact_just_pressed: bool,
+    pub dialogue_quest_just_pressed: bool,
     pub dialogue_choice1_just_pressed: bool,
     pub dialogue_choice2_just_pressed: bool,
     pub dialogue_close_just_pressed: bool,
+    pub toggle_quest_just_pressed: bool,
     /// Latched true when the pointer is captured by a HUD control (blocks canvas look).
     pub mouse_captured_by_ui: bool,
     panel_mouse_captured: bool,
@@ -226,9 +245,11 @@ pub struct VirtualControlsState {
     prev_info_held: bool,
     prev_map_held: bool,
     prev_interact_held: bool,
+    prev_quest_choice_held: bool,
     prev_choice1_held: bool,
     prev_choice2_held: bool,
     prev_close_held: bool,
+    prev_quest_toggle_held: bool,
 }
 
 impl VirtualControlsState {
@@ -315,8 +336,10 @@ pub fn setup_explorer_hud(
                     left: Val::Px(layout.margin),
                     top: Val::Px(layout.margin),
                     width: Val::Px(layout.info.width),
+                    max_height: Val::Px((layout.dpad.top - layout.margin - 6.0).max(80.0)),
+                    overflow: Overflow::clip(),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
+                    row_gap: Val::Px(if compact { 4.0 } else { 8.0 }),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -325,12 +348,16 @@ pub fn setup_explorer_hud(
                 // 1a. Compact title + PL/EN switch + current zone + telemetry + controls legend
                 col.spawn((
                     Name::new("Explorer HUD Info Card"),
+                    HudLayoutSlot::InfoCard,
                     HudPointerBlocker,
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                        padding: UiRect::axes(
+                            Val::Px(if compact { 10.0 } else { 14.0 }),
+                            Val::Px(if compact { 5.0 } else { 10.0 }),
+                        ),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(4.0),
+                        row_gap: Val::Px(if compact { 2.0 } else { 4.0 }),
                         border_radius: BorderRadius::all(Val::Px(6.0)),
                         ..default()
                     },
@@ -420,12 +447,16 @@ pub fn setup_explorer_hud(
                 // 1b. Prominent Source-Verified Historical Area Description Card (collapsible via I)
                 col.spawn((
                     Name::new("Historical Area Description Card"),
+                    HudLayoutSlot::LoreCard,
                     HudPointerBlocker,
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                        padding: UiRect::axes(
+                            Val::Px(if compact { 10.0 } else { 14.0 }),
+                            Val::Px(if compact { 4.5 } else { 10.0 }),
+                        ),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(5.0),
+                        row_gap: Val::Px(if compact { 3.0 } else { 5.0 }),
                         border: UiRect {
                             left: Val::Px(3.0),
                             right: Val::Px(1.0),
@@ -537,6 +568,9 @@ pub fn setup_explorer_hud(
                         ));
                     });
                 });
+
+                // 1c. Collapsible Bilingual Quest Tracker & Inventory Strip (toggleable via J)
+                spawn_quest_tracker_card(col, font.clone(), lang.0, &layout);
             });
 
             // 2. Top-right Historical Minimap Panel (toggleable via M)
@@ -670,8 +704,9 @@ pub fn setup_explorer_hud(
                     },
                 );
             });
-            // 5. NPC proximity prompt & medieval dialogue panel
-            spawn_dialogue_ui(root, font, lang.0, &layout);
+            // 5. NPC proximity prompt, medieval dialogue panel & quest discovery toast
+            spawn_dialogue_ui(root, font.clone(), lang.0, &layout);
+            spawn_quest_discovery_toast(root, font, &layout);
 
             root.spawn((
                 Name::new("Pointer Crosshair"),
@@ -881,18 +916,22 @@ pub fn update_virtual_controls_system(
         next.toggle_info_just_pressed = false;
         next.toggle_map_just_pressed = false;
         next.interact_just_pressed = false;
+        next.dialogue_quest_just_pressed = false;
         next.dialogue_choice1_just_pressed = false;
         next.dialogue_choice2_just_pressed = false;
         next.dialogue_close_just_pressed = false;
+        next.toggle_quest_just_pressed = false;
         next.prev_jump_held = false;
         next.prev_fly_held = false;
         next.prev_lang_held = false;
         next.prev_info_held = false;
         next.prev_map_held = false;
         next.prev_interact_held = false;
+        next.prev_quest_choice_held = false;
         next.prev_choice1_held = false;
         next.prev_choice2_held = false;
         next.prev_close_held = false;
+        next.prev_quest_toggle_held = false;
         res.state.set_if_neq(next);
         return;
     }
@@ -951,9 +990,11 @@ pub fn update_virtual_controls_system(
     let mut info_held = false;
     let mut map_held = false;
     let mut interact_held = false;
+    let mut quest_choice_held = false;
     let mut choice1_held = false;
     let mut choice2_held = false;
     let mut close_held = false;
+    let mut quest_toggle_held = false;
 
     for (&action, computed, ui_tf, mut bg) in &mut ui.buttons {
         let valid = !computed.is_empty();
@@ -980,9 +1021,11 @@ pub fn update_virtual_controls_system(
                 TouchControlAction::ToggleAreaInfo => info_held = true,
                 TouchControlAction::ToggleMinimap => map_held = true,
                 TouchControlAction::Interact => interact_held = true,
+                TouchControlAction::DialogueQuestChoice => quest_choice_held = true,
                 TouchControlAction::DialogueChoice1 => choice1_held = true,
                 TouchControlAction::DialogueChoice2 => choice2_held = true,
                 TouchControlAction::DialogueClose => close_held = true,
+                TouchControlAction::ToggleQuestTracker => quest_toggle_held = true,
             }
         }
         let is_selected_choice = matches!(
@@ -996,6 +1039,8 @@ pub fn update_virtual_controls_system(
             BackgroundColor(BTN_HOVER_BG)
         } else if is_selected_choice {
             BackgroundColor(DIALOGUE_CHOICE_ACTIVE_BG)
+        } else if action == TouchControlAction::DialogueQuestChoice {
+            BackgroundColor(QUEST_CHOICE_IDLE_BG)
         } else {
             BackgroundColor(BTN_IDLE_BG)
         };
@@ -1017,9 +1062,11 @@ pub fn update_virtual_controls_system(
     next.toggle_info_just_pressed = rising_edge(next.prev_info_held, info_held);
     next.toggle_map_just_pressed = rising_edge(next.prev_map_held, map_held);
     next.interact_just_pressed = rising_edge(next.prev_interact_held, interact_held);
+    next.dialogue_quest_just_pressed = rising_edge(next.prev_quest_choice_held, quest_choice_held);
     next.dialogue_choice1_just_pressed = rising_edge(next.prev_choice1_held, choice1_held);
     next.dialogue_choice2_just_pressed = rising_edge(next.prev_choice2_held, choice2_held);
     next.dialogue_close_just_pressed = rising_edge(next.prev_close_held, close_held);
+    next.toggle_quest_just_pressed = rising_edge(next.prev_quest_toggle_held, quest_toggle_held);
 
     // 3. Release ended mouse/touch interactions and prune stale non-mouse touch entries AFTER readout.
     if !mouse_down {
@@ -1043,9 +1090,11 @@ pub fn update_virtual_controls_system(
     let mut still_info = false;
     let mut still_map = false;
     let mut still_interact = false;
+    let mut still_quest_choice = false;
     let mut still_choice1 = false;
     let mut still_choice2 = false;
     let mut still_close = false;
+    let mut still_quest_toggle = false;
     next.ownership.for_each_held(|held| match held {
         TouchBinding::Jump => still_jump = true,
         TouchBinding::ToggleFly => still_fly = true,
@@ -1053,9 +1102,11 @@ pub fn update_virtual_controls_system(
         TouchBinding::ToggleAreaInfo => still_info = true,
         TouchBinding::ToggleMinimap => still_map = true,
         TouchBinding::Interact => still_interact = true,
+        TouchBinding::DialogueQuestChoice => still_quest_choice = true,
         TouchBinding::DialogueChoice1 => still_choice1 = true,
         TouchBinding::DialogueChoice2 => still_choice2 = true,
         TouchBinding::DialogueClose => still_close = true,
+        TouchBinding::ToggleQuestTracker => still_quest_toggle = true,
         _ => {}
     });
     next.prev_jump_held = still_jump;
@@ -1064,9 +1115,11 @@ pub fn update_virtual_controls_system(
     next.prev_info_held = still_info;
     next.prev_map_held = still_map;
     next.prev_interact_held = still_interact;
+    next.prev_quest_choice_held = still_quest_choice;
     next.prev_choice1_held = still_choice1;
     next.prev_choice2_held = still_choice2;
     next.prev_close_held = still_close;
+    next.prev_quest_toggle_held = still_quest_toggle;
 
     res.state.set_if_neq(next);
 }
@@ -1154,15 +1207,25 @@ pub fn update_explorer_hud(
         return;
     }
 
-    if (params.keys.just_pressed(KeyCode::KeyI)
-        || params.virtual_controls.toggle_info_just_pressed)
-        && let Ok(mut lore_node) = panels.lore_body.single_mut()
-    {
-        lore_node.display = match lore_node.display {
-            Display::None => Display::Flex,
-            _ => Display::None,
-        };
-        params.collapse.lore_collapsed = Some(lore_node.display == Display::None);
+    if let Ok(mut lore_node) = panels.lore_body.single_mut() {
+        if params.keys.just_pressed(KeyCode::KeyI)
+            || params.virtual_controls.toggle_info_just_pressed
+        {
+            lore_node.display = match lore_node.display {
+                Display::None => Display::Flex,
+                _ => Display::None,
+            };
+            let is_collapsed = lore_node.display == Display::None;
+            params.collapse.lore_collapsed = Some(is_collapsed);
+            if !is_collapsed && params.collapse.is_compact() {
+                params.collapse.quest_collapsed = Some(true);
+            }
+        } else if params.collapse.is_compact()
+            && params.collapse.lore_collapsed == Some(true)
+            && lore_node.display != Display::None
+        {
+            lore_node.display = Display::None;
+        }
     }
 
     let lore_collapsed = panels
@@ -1381,6 +1444,11 @@ pub fn sync_hud_layout_system(
     } else {
         Display::Flex
     };
+    let quest_display = if memory.quest_collapsed.unwrap_or(layout.compact) {
+        Display::None
+    } else {
+        Display::Flex
+    };
 
     for (slot, mut node) in &mut ui.hud {
         match *slot {
@@ -1388,6 +1456,41 @@ pub fn sync_hud_layout_system(
                 set_val(&mut node.left, Val::Px(layout.margin));
                 set_val(&mut node.top, Val::Px(layout.margin));
                 set_val(&mut node.width, Val::Px(layout.info.width));
+                set_val(
+                    &mut node.max_height,
+                    Val::Px((layout.dpad.top - layout.margin - 6.0).max(80.0)),
+                );
+                set_val(&mut node.row_gap, Val::Px(if layout.compact { 4.0 } else { 8.0 }));
+            }
+            HudLayoutSlot::InfoCard => {
+                let next_pad = UiRect::axes(
+                    Val::Px(if layout.compact { 10.0 } else { 14.0 }),
+                    Val::Px(if layout.compact { 5.0 } else { 10.0 }),
+                );
+                if node.padding != next_pad {
+                    node.padding = next_pad;
+                }
+                set_val(&mut node.row_gap, Val::Px(if layout.compact { 2.0 } else { 4.0 }));
+            }
+            HudLayoutSlot::LoreCard => {
+                let next_pad = UiRect::axes(
+                    Val::Px(if layout.compact { 10.0 } else { 14.0 }),
+                    Val::Px(if layout.compact { 4.5 } else { 10.0 }),
+                );
+                if node.padding != next_pad {
+                    node.padding = next_pad;
+                }
+                set_val(&mut node.row_gap, Val::Px(if layout.compact { 3.0 } else { 5.0 }));
+            }
+            HudLayoutSlot::QuestTrackerCard => {
+                let next_pad = UiRect::axes(
+                    Val::Px(if layout.compact { 10.0 } else { 14.0 }),
+                    Val::Px(if layout.compact { 4.0 } else { 9.0 }),
+                );
+                if node.padding != next_pad {
+                    node.padding = next_pad;
+                }
+                set_val(&mut node.row_gap, Val::Px(if layout.compact { 3.0 } else { 5.0 }));
             }
             HudLayoutSlot::ControlsLegend => set_display(&mut node, legend_display),
             HudLayoutSlot::LoreBody => {
@@ -1450,12 +1553,27 @@ pub fn sync_hud_layout_system(
                 }
             }
             HudLayoutSlot::DialoguePanel => {
-                let bottom = if layout.compact { 42.0 } else { 22.0 };
+                let bottom = if layout.compact { 38.0 } else { 22.0 };
                 let w = if layout.compact {
                     (width - 220.0).clamp(320.0, 420.0)
                 } else {
                     560.0
                 };
+                set_val(&mut node.bottom, Val::Px(bottom));
+                set_val(&mut node.width, Val::Px(w));
+                let next_margin = UiRect::left(Val::Px(-w * 0.5));
+                if node.margin != next_margin {
+                    node.margin = next_margin;
+                }
+            }
+            HudLayoutSlot::QuestTrackerBody => {
+                if refresh_collapse {
+                    set_display(&mut node, quest_display);
+                }
+            }
+            HudLayoutSlot::DiscoveryToast => {
+                let bottom = if layout.compact { 80.0 } else { 72.0 };
+                let w = if layout.compact { 340.0 } else { 440.0 };
                 set_val(&mut node.bottom, Val::Px(bottom));
                 set_val(&mut node.width, Val::Px(w));
                 let next_margin = UiRect::left(Val::Px(-w * 0.5));

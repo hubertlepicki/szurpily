@@ -176,6 +176,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
                 Ok(vec![(wsw_sun_sky_preset(), output_path.clone())])
             } else if preset_id == "chief-sjurpa" {
                 Ok(vec![(chief_sjurpa_preset(), output_path.clone())])
+            } else if preset_id == "pustelnia-amber" {
+                Ok(vec![(pustelnia_amber_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -263,6 +265,19 @@ pub fn chief_sjurpa_preset() -> CameraPreset {
         eye_height_above_datum_m: 46.8,
         target_map: szurpily_domain::coordinates::MapPoint::new(22.6, 228.2),
         target_height_above_datum_m: 45.8,
+        fov_degrees: 50.0,
+    }
+}
+
+pub fn pustelnia_amber_preset() -> CameraPreset {
+    CameraPreset {
+        id: "pustelnia-amber",
+        filename: "pustelnia-amber.png",
+        label: "Baltic Amber Gem on Pustelnia Peninsula",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(203.2, -190.2),
+        eye_height_above_datum_m: 11.4,
+        target_map: szurpily_domain::quest::PUSTELNIA_AMBER_POS,
+        target_height_above_datum_m: 10.5,
         fov_degrees: 50.0,
     }
 }

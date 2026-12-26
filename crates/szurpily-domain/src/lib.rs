@@ -15,6 +15,7 @@ pub mod minimap;
 pub mod npcs;
 pub mod presets;
 pub mod props;
+pub mod quest;
 pub mod settlement;
 pub mod terrain;
 pub mod waterfront;

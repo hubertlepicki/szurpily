@@ -118,9 +118,11 @@ pub enum TouchBinding {
     ToggleAreaInfo,
     ToggleMinimap,
     Interact,
+    DialogueQuestChoice,
     DialogueChoice1,
     DialogueChoice2,
     DialogueClose,
+    ToggleQuestTracker,
 }
 
 impl TouchBinding {

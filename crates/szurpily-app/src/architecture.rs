@@ -45,21 +45,21 @@ impl ArchitectureMaterials {
             materials,
             "weathered_logs",
             Vec2::ONE,
-            Color::srgb(0.84, 0.76, 0.66),
+            Color::srgb(0.98, 0.92, 0.84),
         );
         let dark_timber = load_cc0_pbr_material(
             asset_server,
             materials,
-            "pine_bark",
+            "weathered_logs",
             Vec2::ONE,
-            Color::srgb(0.62, 0.54, 0.44),
+            Color::srgb(0.84, 0.77, 0.67),
         );
         let planks = load_cc0_pbr_material(
             asset_server,
             materials,
             "timber_planks",
             Vec2::ONE,
-            Color::srgb(0.84, 0.78, 0.70),
+            Color::srgb(0.96, 0.91, 0.84),
         );
         if let Some(mut m) = materials.get_mut(&planks) {
             m.reflectance = 0.16;
@@ -67,13 +67,13 @@ impl ArchitectureMaterials {
         let shingles = load_cc0_pbr_material(
             asset_server,
             materials,
-            "timber_planks",
+            "weathered_logs",
             Vec2::new(1.4, 1.4),
-            Color::srgb(0.68, 0.62, 0.54),
+            Color::srgb(0.96, 0.90, 0.80),
         );
         if let Some(mut m) = materials.get_mut(&shingles) {
             m.reflectance = 0.10;
-            m.perceptual_roughness = 0.96;
+            m.perceptual_roughness = 0.92;
         }
         let thatch = load_cc0_pbr_material(
             asset_server,
@@ -87,14 +87,14 @@ impl ArchitectureMaterials {
             materials,
             "fieldstone",
             Vec2::ONE,
-            Color::srgb(0.60, 0.58, 0.53),
+            Color::srgb(0.84, 0.82, 0.77),
         );
         let earth_terrace = load_cc0_pbr_material(
             asset_server,
             materials,
             "meadow_grass",
             Vec2::new(1.5, 1.5),
-            Color::srgb(0.60, 0.66, 0.32),
+            Color::srgb(0.82, 0.88, 0.56),
         );
         if let Some(mut m) = materials.get_mut(&earth_terrace) {
             m.reflectance = 0.08;
@@ -192,8 +192,8 @@ impl ArchitectureMaterials {
             ..default()
         });
         let embers = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.18, 0.06, 0.03),
-            emissive: LinearRgba::new(14.0, 3.2, 0.45, 1.0),
+            base_color: Color::srgb(0.48, 0.14, 0.04),
+            emissive: LinearRgba::new(2.8, 0.62, 0.08, 1.0),
             perceptual_roughness: 0.9,
             ..default()
         });
