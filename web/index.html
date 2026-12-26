@@ -46,31 +46,41 @@
       outline: none;
       touch-action: none;
     }
-    #stage-tools {
+    #fullscreen-btn {
+      --hud-margin: 16px;
       position: absolute;
-      right: max(16px, env(safe-area-inset-right));
-      bottom: calc(max(16px, env(safe-area-inset-bottom)) + 158px);
+      /* Same top row as the language switch, with an 8px gap to its left. */
+      top: max(var(--hud-margin), env(safe-area-inset-top));
+      right: calc(84px + max(var(--hud-margin), env(safe-area-inset-right)));
       z-index: 12;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 8px;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
     }
-    @media (max-height: 540px) {
-      #stage-tools {
-        right: calc(max(8px, env(safe-area-inset-right)) + 78px);
-        bottom: max(8px, env(safe-area-inset-bottom));
-        flex-direction: row;
-        align-items: center;
-        gap: 6px;
-      }
-      #about-btn,
+    @media (width < 900px), (height < 540px) {
       #fullscreen-btn {
-        padding: 5px 8px;
-        font-size: 11px;
+        --hud-margin: 8px;
       }
     }
-    #about-btn,
+    .fullscreen-icon {
+      display: grid;
+      grid-template-columns: repeat(2, 7px);
+      gap: 5px;
+      pointer-events: none;
+    }
+    .fullscreen-icon span {
+      width: 7px;
+      height: 7px;
+      border-top: 2px solid currentColor;
+      border-left: 2px solid currentColor;
+    }
+    .fullscreen-icon span:nth-child(2) { rotate: 90deg; }
+    .fullscreen-icon span:nth-child(3) { rotate: -90deg; }
+    .fullscreen-icon span:nth-child(4) { rotate: 180deg; }
+    #fullscreen-btn[data-fullscreen] .fullscreen-icon span {
+      transform: rotate(180deg);
+    }
     #fullscreen-btn,
     #splash-fullscreen-btn {
       padding: 6px 10px;
@@ -81,15 +91,9 @@
       font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       cursor: pointer;
     }
-    #about-btn {
-      display: none;
+    #fullscreen-btn {
+      padding: 0;
     }
-    #about-btn.visible {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    #about-btn:hover,
     #fullscreen-btn:hover,
     #splash-fullscreen-btn:hover {
       background: rgba(42, 36, 28, 0.88);
@@ -305,10 +309,9 @@
   <div id="stage">
     <div id="play-layer">
       <canvas id="szurpily-canvas" tabindex="0"></canvas>
-      <div id="stage-tools">
-        <button id="fullscreen-btn" type="button">Fullscreen</button>
-        <button id="about-btn" type="button" aria-label="Sources and project information">Sources</button>
-      </div>
+      <button id="fullscreen-btn" type="button" aria-label="Fullscreen" title="Fullscreen">
+        <span class="fullscreen-icon" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      </button>
     </div>
     <div id="loading-overlay" role="dialog" aria-modal="true" aria-labelledby="splash-title" tabindex="-1">
     <div class="splash-card">
@@ -363,8 +366,6 @@
         exitFullscreen: "Exit Fullscreen",
         rotateHint: "Turn your screen sideways for a wider view.",
         rotateDismiss: "Dismiss",
-        aboutBtn: "Sources",
-        aboutAria: "Sources and project information",
         sourcesHeading: "Sources",
         repoLink: "GitHub Repository",
         errorStatus: "Unable to launch 3D view",
@@ -424,8 +425,6 @@
         exitFullscreen: "Zamknij pełny ekran",
         rotateHint: "Obróć ekran na bok, żeby zobaczyć więcej.",
         rotateDismiss: "Zamknij",
-        aboutBtn: "Źródła",
-        aboutAria: "Źródła historyczne i informacje o projekcie",
         sourcesHeading: "Źródła",
         repoLink: "Repozytorium GitHub",
         errorStatus: "Nie udało się uruchomić widoku 3D",
@@ -488,7 +487,6 @@
     const enterBtn = document.getElementById("enter-btn");
     const splashFullscreenBtn = document.getElementById("splash-fullscreen-btn");
     const fullscreenBtn = document.getElementById("fullscreen-btn");
-    const aboutBtn = document.getElementById("about-btn");
     const canvas = document.getElementById("szurpily-canvas");
     const rotateHintText = document.getElementById("rotate-hint-text");
     const rotateHintDismiss = document.getElementById("rotate-hint-dismiss");
@@ -513,14 +511,9 @@
       document.getElementById("sources-heading").textContent = c.sourcesHeading;
       document.getElementById("repo-link").textContent = c.repoLink;
       enterBtn.textContent = c.enterBtn;
-      splashFullscreenBtn.textContent = stageIsFullscreen() ? c.exitFullscreen : c.exploreFullscreen;
-      fullscreenBtn.textContent = stageIsFullscreen() ? c.exitFullscreen : c.fullscreen;
-      fullscreenBtn.setAttribute("aria-label", fullscreenBtn.textContent);
-      splashFullscreenBtn.setAttribute("aria-label", splashFullscreenBtn.textContent);
+      labelFullscreenButtons();
       rotateHintText.textContent = c.rotateHint;
       rotateHintDismiss.textContent = c.rotateDismiss;
-      aboutBtn.textContent = c.aboutBtn;
-      aboutBtn.setAttribute("aria-label", c.aboutAria);
 
       if (loadPhase === "loadingWasm") statusLine.textContent = c.loadingWasm;
       else if (loadPhase === "loadingWorld") statusLine.textContent = c.loadingWorld;
@@ -562,13 +555,18 @@
       return active === stage;
     }
 
-    function syncFullscreenUi() {
+    function labelFullscreenButtons() {
       const c = COPY[currentLang];
       const active = stageIsFullscreen();
-      fullscreenBtn.textContent = active ? c.exitFullscreen : c.fullscreen;
+      const label = active ? c.exitFullscreen : c.fullscreen;
+      fullscreenBtn.toggleAttribute("data-fullscreen", active);
+      fullscreenBtn.title = label;
+      fullscreenBtn.setAttribute("aria-label", label);
       splashFullscreenBtn.textContent = active ? c.exitFullscreen : c.exploreFullscreen;
-      fullscreenBtn.setAttribute("aria-label", fullscreenBtn.textContent);
-      splashFullscreenBtn.setAttribute("aria-label", splashFullscreenBtn.textContent);
+    }
+
+    function syncFullscreenUi() {
+      labelFullscreenButtons();
       if (overlay.classList.contains("hidden")) {
         canvas.focus();
       }
@@ -664,7 +662,6 @@
       overlay.inert = true;
       playLayer.inert = false;
       document.documentElement.removeAttribute("data-modal-open");
-      aboutBtn.classList.add("visible");
       canvas.focus();
     }
 
@@ -699,7 +696,6 @@
       }
     });
     fullscreenBtn.addEventListener("click", toggleStageFullscreen);
-    aboutBtn.addEventListener("click", reopenOverlay);
 
     // Capture-phase keyboard access since Bevy canvas consumes Tab/default key events
     window.addEventListener(
@@ -723,7 +719,6 @@
       spinner.style.display = "none";
       enterBtn.classList.remove("ready");
       splashFullscreenBtn.classList.remove("ready");
-      aboutBtn.classList.remove("visible");
       statusLine.textContent = COPY[currentLang].errorStatus;
       errorBox.style.display = "block";
       errorBox.textContent = msg;
