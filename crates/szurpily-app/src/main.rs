@@ -157,7 +157,7 @@ fn run_web_app() -> Result<(), String> {
     let settlement_plan = plan_settlement(&terrain_res.0);
     let hillfort_plan = plan_hillfort();
     let micro_plan = plan_micro_props(&terrain_res.0, &settlement_plan);
-    let colliders = WorldColliders::build(&settlement_plan, &hillfort_plan, &micro_plan);
+    let colliders = WorldColliders::build(&terrain_res.0, &settlement_plan, &hillfort_plan, &micro_plan);
 
     let asset_plugin = AssetPlugin {
         file_path: workspace_assets_dir(),
@@ -272,7 +272,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             let settlement_plan = plan_settlement(&terrain_res.0);
             let hillfort_plan = plan_hillfort();
             let micro_plan = plan_micro_props(&terrain_res.0, &settlement_plan);
-            let colliders = WorldColliders::build(&settlement_plan, &hillfort_plan, &micro_plan);
+            let colliders = WorldColliders::build(&terrain_res.0, &settlement_plan, &hillfort_plan, &micro_plan);
 
             let mut app = App::new();
             app.add_plugins(

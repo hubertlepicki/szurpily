@@ -17,7 +17,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 #[cfg(not(target_arch = "wasm32"))]
 use bevy::window::{MonitorSelection, WindowMode};
 use szurpily_domain::{
-    collision::WorldColliders,
+    collision::{WorldColliders, FLY_TAKEOFF_LIFT_M},
     controls::{
         PhysicalKeys, PointerLockInput, PointerLockState, VirtualAxes, build_explorer_input,
         compute_steering, step_pointer_lock, take_pointer_look_delta, unlocked_drag_look,
@@ -372,11 +372,38 @@ pub fn explorer_camera_control(
     );
 
     if input.toggle_fly_just_pressed {
+        let entering_fly = !controller.free_fly;
         controller.free_fly = !controller.free_fly;
         controller.vertical_vel = 0.0;
         controller.grounded = false;
-        if controller.free_fly {
+        if entering_fly {
             controller.in_water = false;
+            let old = WorldPoint::new(
+                transform.translation.x,
+                transform.translation.y,
+                transform.translation.z,
+            );
+            let lifted = WorldPoint::new(old.x, old.y + FLY_TAKEOFF_LIFT_M, old.z);
+            let resolved = colliders.0.resolve_fly_movement(
+                &terrain.0,
+                old,
+                lifted,
+                PLAYER_COLLISION_RADIUS_M,
+            );
+            transform.translation.x = resolved.x;
+            transform.translation.y = resolved.y;
+            transform.translation.z = resolved.z;
+        } else {
+            let map_pt = world_to_map(WorldPoint::new(
+                transform.translation.x,
+                transform.translation.y,
+                transform.translation.z,
+            ));
+            let ejected = colliders
+                .0
+                .eject_to_walkable(map_pt, PLAYER_COLLISION_RADIUS_M);
+            transform.translation.x = ejected.east_m;
+            transform.translation.z = -ejected.north_m;
         }
         info!(
             "Camera mode switched to {}",
@@ -508,7 +535,21 @@ pub fn explorer_camera_control(
             };
         let delta_vec = movement.normalize() * speed * dt;
         if controller.free_fly {
-            transform.translation += delta_vec;
+            let old = WorldPoint::new(
+                transform.translation.x,
+                transform.translation.y,
+                transform.translation.z,
+            );
+            let desired = WorldPoint::new(old.x + delta_vec.x, old.y + delta_vec.y, old.z + delta_vec.z);
+            let resolved = colliders.0.resolve_fly_movement(
+                &terrain.0,
+                old,
+                desired,
+                PLAYER_COLLISION_RADIUS_M,
+            );
+            transform.translation.x = resolved.x;
+            transform.translation.y = resolved.y;
+            transform.translation.z = resolved.z;
         } else {
             let old_pt = world_to_map(WorldPoint::new(
                 transform.translation.x,
