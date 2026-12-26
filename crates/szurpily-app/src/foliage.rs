@@ -166,7 +166,7 @@ pub fn spawn_baltic_foliage(
     }
 
     // Spawn chunked wind-swaying meadow grass & wildflowers (culled past 260m for fast iGPU rendering)
-    let meadow_grass_mat = create_grass_material(&mut grass_materials, 0.14, 0.24);
+    let meadow_grass_mat = create_grass_material(&mut grass_materials, 0.14, 0.10);
     for chunk_mesh in build_meadow_grass_chunks(sampler) {
         commands.spawn((
             Name::new("Baltic Meadow Grass Chunk"),
@@ -178,7 +178,7 @@ pub fn spawn_baltic_foliage(
     }
 
     // Spawn lakeside & canal reed beds (no shadow casting for thin grass blades)
-    let reed_mat = create_grass_material(&mut grass_materials, 0.24, 0.18);
+    let reed_mat = create_grass_material(&mut grass_materials, 0.24, 0.08);
     if let Some(reed_mesh) = build_lakeside_reeds_mesh(sampler) {
         commands.spawn((
             Name::new("Lakeside & Canal Reed Beds"),
@@ -691,19 +691,23 @@ fn build_meadow_grass_chunks(sampler: &TerrainSampler) -> Vec<Mesh> {
                     let base_world = Vec3::from_array(map_height_to_world(pt, ground_y - 0.04).to_array());
                     let is_flower = hash_f32(h ^ 4) < 0.055 && w.grass > 0.58;
                     let tint_roll = hash_f32(h ^ 5);
-                    let blade_color = if is_flower {
+                    // Convert sRGB grass & wildflower hues into linear vertex color so blades match
+                    // photoscanned meadow terrain without popping out as overly bright specks.
+                    let blade_srgb = if is_flower {
                         if hash_f32(h ^ 6) < 0.55 {
-                            [0.84, 0.82, 0.58] // meadow chamomile / yarrow
+                            Color::srgb(0.68, 0.66, 0.48) // soft meadow chamomile / yarrow
                         } else {
-                            [0.86, 0.72, 0.24] // buttercup / dandelion
+                            Color::srgb(0.72, 0.58, 0.24) // warm buttercup / dandelion
                         }
                     } else if tint_roll < 0.35 {
-                        [0.32, 0.46, 0.16]
+                        Color::srgb(0.32, 0.42, 0.20)
                     } else if tint_roll < 0.75 {
-                        [0.39, 0.52, 0.19]
+                        Color::srgb(0.38, 0.48, 0.23)
                     } else {
-                        [0.50, 0.54, 0.22] // sun-kissed golden meadow stalk
+                        Color::srgb(0.44, 0.50, 0.25) // sun-warmed meadow stalk
                     };
+                    let lin = blade_srgb.to_linear();
+                    let blade_color = [lin.red, lin.green, lin.blue];
 
                     for b in 0..3u32 {
                         let bh = hash_u32(h ^ b.wrapping_mul(1777));
@@ -756,11 +760,12 @@ fn build_lakeside_reeds_mesh(sampler: &TerrainSampler) -> Option<Mesh> {
                 (hash_f32(sh ^ 3) - 0.5) * 1.15,
             );
             let h = reed.height_m * (0.72 + hash_f32(sh ^ 4) * 0.45);
-            let col = if hash_f32(sh ^ 5) < 0.25 {
-                [0.44, 0.39, 0.21] // golden dry reed stalk
+            let col_lin = if hash_f32(sh ^ 5) < 0.25 {
+                Color::srgb(0.56, 0.50, 0.30).to_linear() // golden dry reed stalk
             } else {
-                [0.21, 0.34, 0.14] // lakeside phragmites green
+                Color::srgb(0.32, 0.44, 0.22).to_linear() // lakeside phragmites green
             };
+            let col = [col_lin.red, col_lin.green, col_lin.blue];
             add_grass_blade(&mut builder, base + off, ang, 0.065, h, 0.24, col);
         }
     }

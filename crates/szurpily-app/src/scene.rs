@@ -17,8 +17,8 @@ use bevy::{
 
 /// Late-afternoon Baltic sun travel direction from west-southwest (~28.8° elevation).
 const BALTIC_SUN_DIR_RAW: Vec3 = Vec3::new(0.66, -0.48, -0.57);
-const BALTIC_SUN_ILLUMINANCE: f32 = 84_000.0;
-const SKY_BOUNCE_COLOR: Color = Color::srgb(0.68, 0.80, 0.96);
+const BALTIC_SUN_ILLUMINANCE: f32 = 68_000.0;
+const SKY_BOUNCE_COLOR: Color = Color::srgb(0.74, 0.84, 0.96);
 
 #[cfg(any(target_arch = "wasm32", test))]
 const WEB_SKY_DOME_RADIUS_M: f32 = 4500.0;
@@ -80,7 +80,7 @@ pub fn setup_baltic_atmosphere_and_sun(
         Name::new("Baltic Cool Sky Bounce"),
         DirectionalLight {
             color: SKY_BOUNCE_COLOR,
-            illuminance: 10_000.0,
+            illuminance: 16_000.0,
             shadow_maps_enabled: false,
             ..default()
         },
@@ -99,8 +99,8 @@ pub fn setup_baltic_atmosphere_and_sun(
     commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
     commands.insert_resource(ClearColor(Color::srgb(0.45, 0.65, 0.84)));
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.76, 0.85, 0.96),
-        brightness: 22_000.0,
+        color: Color::srgb(0.82, 0.88, 0.96),
+        brightness: 30_000.0,
         ..default()
     });
 
@@ -132,7 +132,7 @@ pub fn setup_baltic_atmosphere_and_sun(
         Name::new("Baltic Cool Sky Bounce"),
         DirectionalLight {
             color: SKY_BOUNCE_COLOR,
-            illuminance: 16_000.0,
+            illuminance: 22_000.0,
             shadow_maps_enabled: false,
             ..default()
         },

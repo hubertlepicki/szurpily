@@ -30,6 +30,7 @@ use szurpily_domain::{
 use crate::{
     dialogue::DialogueUiState,
     hud::VirtualControlsState,
+    quest::QuestRuntimeState,
     terrain_builder::TerrainResource,
 };
 
@@ -117,7 +118,7 @@ pub fn spawn_camera_components(
             ..default()
         },
         AtmosphereEnvironmentMapLight {
-            intensity: 2.2,
+            intensity: 2.6,
             ..default()
         },
         DistanceFog {
@@ -129,7 +130,7 @@ pub fn spawn_camera_components(
                 end: 1850.0,
             },
         },
-        Exposure { ev100: 13.0 },
+        Exposure { ev100: 12.55 },
         Tonemapping::AcesFitted,
         Bloom::NATURAL,
         ExplorerCamera {
@@ -176,7 +177,7 @@ pub fn spawn_web_camera_components(
                 end: 1850.0,
             },
         },
-        Exposure { ev100: 13.0 },
+        Exposure { ev100: 12.55 },
         Tonemapping::AcesFitted,
         ExplorerCamera {
             yaw,
@@ -196,6 +197,7 @@ pub struct ExplorerInputParams<'w> {
     virtual_controls: Res<'w, VirtualControlsState>,
     look: Res<'w, PointerLookFrame>,
     dialogue: Option<Res<'w, DialogueUiState>>,
+    quest: Option<Res<'w, QuestRuntimeState>>,
 }
 
 /// Last pointer-lock decision. Dialogue sets [`PointerLockReleaseRequest`] so the cursor unlocks on open.
@@ -553,17 +555,22 @@ pub fn explorer_camera_control(
     let right = Vec3::new(transform.right().x, 0.0, transform.right().z).normalize_or_zero();
 
     let mut movement = forward * steering.forward_axis + right * steering.strafe_axis;
-    if controller.free_fly {
+    if controller.free_fly && !input.toggle_fly_just_pressed {
         movement += Vec3::Y * steering.vertical_axis;
     }
 
     if movement.length_squared() > 0.0 {
+        let scout_bonus = inputs
+            .quest
+            .as_ref()
+            .map(|q| q.quest.scout_speed_multiplier())
+            .unwrap_or(1.0);
         let base_speed = if controller.free_fly {
             controller.fly_speed
         } else if controller.in_water {
             controller.walk_speed * 0.65
         } else {
-            controller.walk_speed
+            controller.walk_speed * scout_bonus
         };
         let speed = base_speed
             * if input.sprint {

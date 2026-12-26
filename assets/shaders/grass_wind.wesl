@@ -52,10 +52,10 @@ fn fragment(
     var pbr_input = pbr_input_from_standard_material(in, is_front);
 
     let tip = clamp(in.color.a, 0.0, 1.0);
-    // Ground-root ambient occlusion -> sunlit blade tip brightness
-    let ao_lift = mix(0.46, 1.12, smoothstep(0.0, 0.9, tip));
+    // Gentle ground-root ambient occlusion -> sunlit blade tip brightness (balanced with terrain)
+    let ao_lift = mix(0.70, 1.04, smoothstep(0.0, 0.9, tip));
     pbr_input.material.base_color = vec4<f32>(in.color.rgb * ao_lift, 1.0);
-    pbr_input.material.perceptual_roughness = mix(0.88, 0.62, tip);
+    pbr_input.material.perceptual_roughness = mix(0.88, 0.72, tip);
     pbr_input.material.metallic = 0.0;
 
     // Gentle sky-biased normals make dense grass catch warm golden sunlight softly without harsh facets
@@ -64,12 +64,12 @@ fn fragment(
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
 
-    // Subtle warm golden backlit subsurface glow on upper grass tips
+    // Subtle warm golden backlit subsurface glow on upper grass tips (clamped softly so blades never spark white)
     let sun_dir = normalize(vec3<f32>(0.66, -0.48, -0.57));
     let view_dir = normalize(pbr_input.V);
     let back_scatter = pow(clamp(dot(view_dir, sun_dir), 0.0, 1.0), 3.0);
     out.color = vec4<f32>(
-        out.color.rgb + in.color.rgb * vec3<f32>(1.2, 1.05, 0.55) * back_scatter * tip * wind.translucency,
+        out.color.rgb + in.color.rgb * vec3<f32>(0.42, 0.38, 0.20) * back_scatter * tip * wind.translucency,
         out.color.a,
     );
 

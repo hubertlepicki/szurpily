@@ -16,6 +16,7 @@ use szurpily_domain::{
     },
     npcs::NpcRole,
     props::zone_id_at,
+    quest::QuestWaypointTarget,
     settlement::SettlementPlan,
     terrain::TerrainSampler,
 };
@@ -29,6 +30,7 @@ use crate::{
         VirtualControlsState,
     },
     npcs::DialogueReadyNpc,
+    quest::QuestRuntimeState,
     terrain_builder::TerrainResource,
 };
 
@@ -88,6 +90,10 @@ pub struct MinimapCoreNpcPin {
 /// Pulsing highlight ring rendered around the currently nearby or conversing named NPC.
 #[derive(Component)]
 pub struct MinimapActiveNpcRing;
+
+/// Pulsing gold quest objective beacon ring rendered over active quest NPCs and the Pustelnia amber.
+#[derive(Component, Clone, Copy)]
+pub struct MinimapQuestWaypointRing(pub usize);
 
 /// Compact floating name pill attached beside the active highlighted NPC on the minimap.
 #[derive(Component)]
@@ -446,6 +452,26 @@ pub fn spawn_minimap_panel(
                 }
 
                 // Active nearby/speaking named NPC pulsing ring + floating name pill
+                for slot_idx in 0..4usize {
+                    canvas.spawn((
+                        MinimapQuestWaypointRing(slot_idx),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            display: Display::None,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Px(15.0),
+                            height: Val::Px(15.0),
+                            border: UiRect::all(Val::Px(2.0)),
+                            border_radius: BorderRadius::all(Val::Px(9.0)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgb(1.0, 0.84, 0.22)),
+                        BackgroundColor(Color::srgba(1.0, 0.78, 0.18, 0.22)),
+                        Pickable::IGNORE,
+                    ));
+                }
+
                 canvas.spawn((
                     MinimapActiveNpcRing,
                     Node {
@@ -520,6 +546,7 @@ pub struct MinimapInputs<'w> {
     terrain: Res<'w, TerrainResource>,
     virtual_controls: Res<'w, VirtualControlsState>,
     dialogue: Option<Res<'w, DialogueUiState>>,
+    quest: Option<Res<'w, QuestRuntimeState>>,
     lang: Res<'w, ActiveLanguage>,
     metrics: Res<'w, MinimapDisplayPx>,
     collapse: ResMut<'w, HudCollapseMemory>,
@@ -544,6 +571,7 @@ type MapBodyNodes<'w, 's> = Query<
         Without<MinimapCoreNpcPin>,
         Without<MinimapActiveNpcRing>,
         Without<MinimapActiveNpcTag>,
+        Without<MinimapQuestWaypointRing>,
     ),
 >;
 type ArrowNodes<'w, 's> = Query<
@@ -556,6 +584,7 @@ type ArrowNodes<'w, 's> = Query<
         Without<MinimapCoreNpcPin>,
         Without<MinimapActiveNpcRing>,
         Without<MinimapActiveNpcTag>,
+        Without<MinimapQuestWaypointRing>,
     ),
 >;
 type PinNodes<'w, 's> = Query<
@@ -568,6 +597,7 @@ type PinNodes<'w, 's> = Query<
         Without<MinimapCoreNpcPin>,
         Without<MinimapActiveNpcRing>,
         Without<MinimapActiveNpcTag>,
+        Without<MinimapQuestWaypointRing>,
     ),
 >;
 type CoreNpcPinNodes<'w, 's> = Query<
@@ -580,6 +610,7 @@ type CoreNpcPinNodes<'w, 's> = Query<
         Without<MinimapPinned>,
         Without<MinimapActiveNpcRing>,
         Without<MinimapActiveNpcTag>,
+        Without<MinimapQuestWaypointRing>,
     ),
 >;
 type ActiveNpcRingNodes<'w, 's> = Query<
@@ -593,6 +624,7 @@ type ActiveNpcRingNodes<'w, 's> = Query<
         Without<MinimapPinned>,
         Without<MinimapCoreNpcPin>,
         Without<MinimapActiveNpcTag>,
+        Without<MinimapQuestWaypointRing>,
     ),
 >;
 type ActiveNpcTagNodes<'w, 's> = Query<
@@ -606,6 +638,20 @@ type ActiveNpcTagNodes<'w, 's> = Query<
         Without<MinimapPinned>,
         Without<MinimapCoreNpcPin>,
         Without<MinimapActiveNpcRing>,
+        Without<MinimapQuestWaypointRing>,
+    ),
+>;
+type QuestWaypointRingNodes<'w, 's> = Query<
+    'w,
+    's,
+    (&'static MinimapQuestWaypointRing, &'static mut Node),
+    (
+        Without<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcRing>,
+        Without<MinimapActiveNpcTag>,
     ),
 >;
 
@@ -619,6 +665,7 @@ pub struct MinimapQueries<'w, 's> {
     core_npc_pins: CoreNpcPinNodes<'w, 's>,
     active_npc_ring: ActiveNpcRingNodes<'w, 's>,
     active_npc_tag: ActiveNpcTagNodes<'w, 's>,
+    quest_rings: QuestWaypointRingNodes<'w, 's>,
     active_npc_tag_text: Query<'w, 's, &'static mut Text, (With<MinimapActiveNpcTagText>, Without<MinimapPoiLabel>)>,
     npcs: Query<'w, 's, (&'static Transform, &'static DialogueReadyNpc)>,
 }
@@ -756,6 +803,55 @@ pub fn update_minimap_system(
             if pin_node.top != Val::Px(ty) {
                 pin_node.top = Val::Px(ty);
             }
+        }
+    }
+
+    // Pulse gold quest waypoint beacon rings over active quest NPCs & Pustelnia amber pickup
+    let waypoints = inputs
+        .quest
+        .as_ref()
+        .map(|q| q.quest.active_waypoints())
+        .unwrap_or([None; 4]);
+    let quest_pulse = (inputs.time.elapsed_secs() * 4.2).sin() * 2.0;
+    let quest_ring_size = 15.5 + quest_pulse;
+    let quest_ring_half = quest_ring_size * 0.5;
+    for (ring, mut ring_node) in &mut ui.quest_rings {
+        let map_pos = waypoints.get(ring.0).copied().flatten().and_then(|target| match target {
+            QuestWaypointTarget::MapLocation(pt) => Some(pt),
+            QuestWaypointTarget::Npc(npc_id) => ui
+                .npcs
+                .iter()
+                .find(|(_, npc)| npc.id == npc_id)
+                .map(|(tf, _)| {
+                    world_to_map(WorldPoint::new(
+                        tf.translation.x,
+                        tf.translation.y,
+                        tf.translation.z,
+                    ))
+                }),
+        });
+        if let Some(pt) = map_pos {
+            let (qu, qv) = project_npc_to_minimap(pt);
+            if ring_node.display != Display::Flex {
+                ring_node.display = Display::Flex;
+            }
+            let next_size = Val::Px(quest_ring_size);
+            let next_left = Val::Px((qu * side - quest_ring_half).clamp(0.0, side - quest_ring_size));
+            let next_top = Val::Px((qv * side - quest_ring_half).clamp(0.0, side - quest_ring_size));
+            if ring_node.width != next_size {
+                ring_node.width = next_size;
+            }
+            if ring_node.height != next_size {
+                ring_node.height = next_size;
+            }
+            if ring_node.left != next_left {
+                ring_node.left = next_left;
+            }
+            if ring_node.top != next_top {
+                ring_node.top = next_top;
+            }
+        } else if ring_node.display != Display::None {
+            ring_node.display = Display::None;
         }
     }
 

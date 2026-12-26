@@ -17,8 +17,8 @@ use szurpily_domain::presets::CameraPreset;
 
 use crate::camera::{ExplorerCamera, preset_transform, spawn_camera_components};
 
-const INITIAL_WARMUP_FRAMES: u32 = 45;
-const INITIAL_MIN_WARMUP_SECS: f32 = 6.5;
+const INITIAL_WARMUP_FRAMES: u32 = 90;
+const INITIAL_MIN_WARMUP_SECS: f32 = 3.5;
 const NEXT_PRESET_WARMUP_FRAMES: u32 = 8;
 const RETRY_WAIT_FRAMES: u32 = 16;
 const MAX_BLANK_RETRIES: u32 = 8;
@@ -130,14 +130,15 @@ pub fn drive_headless_capture(
         return;
     }
 
-    if state.total_frames == 2
-        && let Ok((camera, _, _)) = cameras.single()
-    {
-        info!(
-            "Headless camera active={}, physical_target_size={:?}",
-            camera.is_active,
-            camera.physical_target_size()
-        );
+    if state.total_frames == 2 {
+        state.started_at = Instant::now();
+        if let Ok((camera, _, _)) = cameras.single() {
+            info!(
+                "Headless camera active={}, physical_target_size={:?}",
+                camera.is_active,
+                camera.physical_target_size()
+            );
+        }
     }
 
     if let PendingSave::Waiting(slot) = &state.pending {
@@ -289,8 +290,8 @@ fn save_captured_png(
     let c_stddev = (center_sq_sum / c_count - c_mean * c_mean).max(0.0).sqrt() as f32;
 
     // Inspect central scene band (clear of corner HUD widgets) so an unrendered sky+horizon frame
-    // cannot bypass pipeline warmup, while softly-lit shaded grass slopes still pass reliably.
-    if mean_luma < 0.08 || c_stddev < 0.015 {
+    // or a dark uncompiled 3D frame behind bright HUD text cannot bypass pipeline warmup.
+    if mean_luma < 0.12 || c_stddev < 0.015 {
         return CaptureOutcome::BlankFrame(mean_luma);
     }
 

@@ -81,11 +81,11 @@ fn fragment(
     let rot_xz = vec2<f32>(xz.x * 0.80 - xz.y * 0.60, xz.x * 0.60 + xz.y * 0.80);
     let raw_grass = sample_anti_tiled_rgb(grass_color, xz, params.tile_meters.x, noise_mid);
     let raw_wood = textureSample(woodland_color, terrain_sampler, rot_xz / params.tile_meters.y).rgb;
-    let col_earth = textureSample(earth_color, terrain_sampler, xz / params.tile_meters.z).rgb * vec3<f32>(0.88, 0.84, 0.78);
-    let col_rock = textureSample(rock_color, terrain_sampler, (xz + vec2<f32>(wp.y * 0.5, -wp.y * 0.5)) / params.tile_meters.w).rgb * vec3<f32>(0.78, 0.82, 0.72);
+    let col_earth = textureSample(earth_color, terrain_sampler, xz / params.tile_meters.z).rgb * vec3<f32>(0.98, 0.94, 0.88);
+    let col_rock = textureSample(rock_color, terrain_sampler, (xz + vec2<f32>(wp.y * 0.5, -wp.y * 0.5)) / params.tile_meters.w).rgb * vec3<f32>(0.90, 0.92, 0.84);
 
-    let col_grass = raw_grass * vec3<f32>(0.88, 0.96, 0.78);
-    let col_wood = mix(raw_wood * vec3<f32>(0.42, 0.56, 0.34), col_grass * vec3<f32>(0.54, 0.68, 0.44), 0.52);
+    let col_grass = raw_grass * vec3<f32>(1.06, 1.12, 0.90);
+    let col_wood = mix(raw_wood * vec3<f32>(0.60, 0.74, 0.46), col_grass * vec3<f32>(0.68, 0.80, 0.54), 0.52);
     let col_shore = mix(col_earth, col_wood, 0.35) * (1.0 - 0.40 * params.shore_wetness);
 
     var albedo = col_grass * g + col_wood * wd + col_earth * ea + col_rock * rk + col_shore * sh;

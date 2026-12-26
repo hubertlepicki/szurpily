@@ -2,7 +2,7 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use szurpily_domain::{
     controls::ResponsiveHudLayout,
     dialogue::{
-        resolve_dialogue, write_localized_short_name, write_localized_speaker_header,
+        LocalizedText, resolve_dialogue, write_localized_short_name, write_localized_speaker_header,
     },
     i18n::{Language, ui_strings},
     npcs::NpcRole,
@@ -15,11 +15,13 @@ use crate::{
         TouchControlAction, VirtualControlsState,
     },
     npcs::DialogueReadyNpc,
+    quest::QuestRuntimeState,
 };
 
 const DIALOGUE_BG: Color = Color::srgba(0.08, 0.07, 0.05, 0.92);
 const CHIEF_GOLD_BORDER: Color = Color::srgba(0.96, 0.78, 0.26, 0.92);
 pub const DIALOGUE_CHOICE_ACTIVE_BG: Color = Color::srgba(0.30, 0.23, 0.11, 0.92);
+pub const QUEST_CHOICE_IDLE_BG: Color = Color::srgba(0.24, 0.18, 0.06, 0.90);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearbyNpcInfo {
@@ -41,6 +43,7 @@ pub struct ActiveDialogue {
     pub topic_id: &'static str,
     pub interaction_radius_m: f32,
     pub selected_choice: Option<usize>,
+    pub quest_reply: Option<LocalizedText>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,6 +94,12 @@ pub struct DialogueSpeakerText;
 pub struct DialogueBodyText;
 
 #[derive(Component)]
+pub struct DialogueQuestChoiceRoot;
+
+#[derive(Component)]
+pub struct DialogueQuestChoiceText;
+
+#[derive(Component)]
 pub struct DialogueChoiceText(pub usize);
 
 #[derive(Component)]
@@ -105,7 +114,7 @@ pub fn spawn_dialogue_ui(
     let strings = ui_strings(lang);
     let compact = layout.compact;
     let prompt_bottom = if compact { 42.0 } else { 22.0 };
-    let panel_bottom = if compact { 42.0 } else { 22.0 };
+    let panel_bottom = if compact { 38.0 } else { 22.0 };
     let panel_max_w = if compact { 420.0 } else { 560.0 };
 
     // 1. Bottom-center proximity interaction prompt (tappable on mobile/desktop)
@@ -158,11 +167,11 @@ pub fn spawn_dialogue_ui(
             margin: UiRect::left(Val::Px(-panel_max_w * 0.5)),
             width: Val::Px(panel_max_w),
             padding: UiRect::axes(
-                Val::Px(if compact { 12.0 } else { 16.0 }),
-                Val::Px(if compact { 8.0 } else { 12.0 }),
+                Val::Px(if compact { 10.0 } else { 16.0 }),
+                Val::Px(if compact { 6.0 } else { 12.0 }),
             ),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(if compact { 5.0 } else { 8.0 }),
+            row_gap: Val::Px(if compact { 3.5 } else { 7.0 }),
             border: UiRect {
                 left: Val::Px(3.0),
                 right: Val::Px(1.5),
@@ -220,6 +229,38 @@ pub fn spawn_dialogue_ui(
             Pickable::IGNORE,
         ));
 
+        // Highlighted gold RPG quest option (shown only when speaker has an active quest beat)
+        card.spawn((
+            DialogueQuestChoiceRoot,
+            TouchControlAction::DialogueQuestChoice,
+            Node {
+                display: Display::None,
+                width: Val::Percent(100.0),
+                padding: UiRect::axes(
+                    Val::Px(10.0),
+                    Val::Px(if compact { 4.0 } else { 7.0 }),
+                ),
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(6.0)),
+                ..default()
+            },
+            BorderColor::all(CHIEF_GOLD_BORDER),
+            BackgroundColor(QUEST_CHOICE_IDLE_BG),
+        ))
+        .with_children(|btn| {
+            btn.spawn((
+                DialogueQuestChoiceText,
+                Text::new(""),
+                TextFont {
+                    font: font.clone().into(),
+                    font_size: FontSize::Px(if compact { 10.5 } else { 12.0 }),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.90, 0.44)),
+                Pickable::IGNORE,
+            ));
+        });
+
         // Two clickable/hotkeyed player dialogue choices
         for (idx, action) in [
             (0usize, TouchControlAction::DialogueChoice1),
@@ -231,7 +272,7 @@ pub fn spawn_dialogue_ui(
                     width: Val::Percent(100.0),
                     padding: UiRect::axes(
                         Val::Px(10.0),
-                        Val::Px(if compact { 5.0 } else { 7.0 }),
+                        Val::Px(if compact { 4.0 } else { 7.0 }),
                     ),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -246,7 +287,7 @@ pub fn spawn_dialogue_ui(
                     Text::new(""),
                     TextFont {
                         font: font.clone().into(),
-                        font_size: FontSize::Px(if compact { 11.0 } else { 12.0 }),
+                        font_size: FontSize::Px(if compact { 10.5 } else { 12.0 }),
                         ..default()
                     },
                     TextColor(Color::srgb(0.95, 0.89, 0.72)),
@@ -302,6 +343,7 @@ pub struct DialogueInputs<'w> {
     colliders: Option<Res<'w, WorldCollidersResource>>,
     lang: Res<'w, ActiveLanguage>,
     suppressed: Option<ResMut<'w, PointerLockSuppressed>>,
+    quest: Option<ResMut<'w, QuestRuntimeState>>,
     state: ResMut<'w, DialogueUiState>,
 }
 
@@ -313,6 +355,7 @@ type PromptRootQuery<'w, 's> = Query<
         With<ProximityPromptRoot>,
         Without<DialoguePanelRoot>,
         Without<DialogueChiefBadge>,
+        Without<DialogueQuestChoiceRoot>,
     ),
 >;
 
@@ -324,6 +367,7 @@ type PanelRootQuery<'w, 's> = Query<
         With<DialoguePanelRoot>,
         Without<ProximityPromptRoot>,
         Without<DialogueChiefBadge>,
+        Without<DialogueQuestChoiceRoot>,
     ),
 >;
 
@@ -335,11 +379,25 @@ type ChiefBadgeQuery<'w, 's> = Query<
         With<DialogueChiefBadge>,
         Without<ProximityPromptRoot>,
         Without<DialoguePanelRoot>,
+        Without<DialogueQuestChoiceRoot>,
         Without<ProximityPromptText>,
         Without<DialogueSpeakerText>,
         Without<DialogueBodyText>,
+        Without<DialogueQuestChoiceText>,
         Without<DialogueChoiceText>,
         Without<DialogueCloseText>,
+    ),
+>;
+
+type QuestChoiceRootQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<DialogueQuestChoiceRoot>,
+        Without<ProximityPromptRoot>,
+        Without<DialoguePanelRoot>,
+        Without<DialogueChiefBadge>,
     ),
 >;
 
@@ -353,6 +411,7 @@ type DialogueTextQueries<'w, 's> = (
             Without<DialogueChiefBadge>,
             Without<DialogueSpeakerText>,
             Without<DialogueBodyText>,
+            Without<DialogueQuestChoiceText>,
             Without<DialogueChoiceText>,
             Without<DialogueCloseText>,
         ),
@@ -366,6 +425,7 @@ type DialogueTextQueries<'w, 's> = (
             Without<DialogueChiefBadge>,
             Without<ProximityPromptText>,
             Without<DialogueBodyText>,
+            Without<DialogueQuestChoiceText>,
             Without<DialogueChoiceText>,
             Without<DialogueCloseText>,
         ),
@@ -379,6 +439,21 @@ type DialogueTextQueries<'w, 's> = (
             Without<DialogueChiefBadge>,
             Without<ProximityPromptText>,
             Without<DialogueSpeakerText>,
+            Without<DialogueQuestChoiceText>,
+            Without<DialogueChoiceText>,
+            Without<DialogueCloseText>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<DialogueQuestChoiceText>,
+            Without<DialogueChiefBadge>,
+            Without<ProximityPromptText>,
+            Without<DialogueSpeakerText>,
+            Without<DialogueBodyText>,
             Without<DialogueChoiceText>,
             Without<DialogueCloseText>,
         ),
@@ -392,6 +467,7 @@ type DialogueTextQueries<'w, 's> = (
             Without<ProximityPromptText>,
             Without<DialogueSpeakerText>,
             Without<DialogueBodyText>,
+            Without<DialogueQuestChoiceText>,
             Without<DialogueCloseText>,
         ),
     >,
@@ -405,6 +481,7 @@ type DialogueTextQueries<'w, 's> = (
             Without<ProximityPromptText>,
             Without<DialogueSpeakerText>,
             Without<DialogueBodyText>,
+            Without<DialogueQuestChoiceText>,
             Without<DialogueChoiceText>,
         ),
     >,
@@ -416,6 +493,7 @@ pub struct DialogueUiNodes<'w, 's> {
     prompt_root: PromptRootQuery<'w, 's>,
     panel_root: PanelRootQuery<'w, 's>,
     chief_badge: ChiefBadgeQuery<'w, 's>,
+    quest_choice_root: QuestChoiceRootQuery<'w, 's>,
     texts: DialogueTextQueries<'w, 's>,
 }
 
@@ -459,6 +537,7 @@ pub fn update_npc_dialogue_system(
             topic_id: npc.topic_id,
             interaction_radius_m: npc.interaction_radius_m,
             selected_choice: None,
+            quest_reply: None,
         });
     }
 
@@ -535,21 +614,39 @@ pub fn update_npc_dialogue_system(
         .keys
         .as_ref()
         .is_some_and(|k| k.just_pressed(KeyCode::Digit3));
+    let kq_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::KeyQ));
+    let toggling_fly = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::KeyF))
+        || inputs
+            .virtual_controls
+            .as_ref()
+            .is_some_and(|vc| vc.toggle_fly_just_pressed);
 
-    let (v_interact, v_c1, v_c2, v_close) = inputs
+    let (v_interact, v_quest, v_c1, v_c2, v_close) = inputs
         .virtual_controls
         .as_ref()
         .map(|vc| {
             (
                 vc.interact_just_pressed,
+                vc.dialogue_quest_just_pressed,
                 vc.dialogue_choice1_just_pressed,
                 vc.dialogue_choice2_just_pressed,
                 vc.dialogue_close_just_pressed,
             )
         })
-        .unwrap_or((false, false, false, false));
+        .unwrap_or((false, false, false, false, false));
 
-    let interact_triggered = (!cam_ctrl.free_fly && e_pressed) || v_interact;
+    let pickup_consumed = inputs
+        .quest
+        .as_ref()
+        .is_some_and(|q| q.pickup_consumed_interact_this_frame);
+    let interact_triggered =
+        !pickup_consumed && !toggling_fly && ((!cam_ctrl.free_fly && e_pressed) || v_interact);
 
     // 3. Advance active dialogue state machine
     let forced_open = inputs.state.forced_open_npc_id.is_some();
@@ -565,16 +662,36 @@ pub fn update_npc_dialogue_system(
                 Err(_) => true,
             }
         };
-        if cam_ctrl.free_fly || out_of_range || esc_pressed || k3_pressed || v_close || interact_triggered {
+        if cam_ctrl.free_fly
+            || toggling_fly
+            || out_of_range
+            || esc_pressed
+            || k3_pressed
+            || v_close
+            || interact_triggered
+        {
             inputs.state.active = None;
+        } else if (kq_pressed || v_quest)
+            && let Some(ref mut quest_rt) = inputs.quest
+            && let Some(beat) = quest_rt.quest.apply_quest_dialogue(active.id)
+        {
+            if beat.triggers_forge_sparks {
+                quest_rt.trigger_forge_sparks();
+            }
+            if let Some(ref mut act) = inputs.state.active {
+                act.selected_choice = None;
+                act.quest_reply = Some(beat.reply);
+            }
         } else if k1_pressed || v_c1 {
             if let Some(ref mut act) = inputs.state.active {
                 act.selected_choice = Some(0);
+                act.quest_reply = None;
             }
         } else if (k2_pressed || v_c2)
             && let Some(ref mut act) = inputs.state.active
         {
             act.selected_choice = Some(1);
+            act.quest_reply = None;
         }
     } else if interact_triggered && let Some(near) = inputs.state.nearby_npc {
         inputs.state.active = Some(ActiveDialogue {
@@ -585,6 +702,7 @@ pub fn update_npc_dialogue_system(
             topic_id: near.topic_id,
             interaction_radius_m: near.interaction_radius_m,
             selected_choice: None,
+            quest_reply: None,
         });
     }
 
@@ -633,7 +751,9 @@ pub fn update_npc_dialogue_system(
     let lang = inputs.lang.0;
     let strings = ui_strings(lang);
 
-    let show_prompt = !hud_hidden && !dialogue_open && inputs.state.nearby_npc.is_some();
+    let nearby_pickup = inputs.quest.as_ref().and_then(|q| q.nearby_pickup);
+    let show_prompt =
+        !hud_hidden && !dialogue_open && (nearby_pickup.is_some() || inputs.state.nearby_npc.is_some());
     if let Ok(mut prompt_node) = ui.prompt_root.single_mut() {
         let desired = if show_prompt {
             Display::Flex
@@ -644,22 +764,25 @@ pub fn update_npc_dialogue_system(
             prompt_node.display = desired;
         }
     }
-    if show_prompt
-        && let Some(near) = inputs.state.nearby_npc
-        && let Ok(mut prompt_text) = ui.texts.0.single_mut()
-    {
-        write_localized_short_name(
-            near.id,
-            near.display_name,
-            near.role,
-            near.topic_id,
-            lang,
-            &mut scratch.short_buf,
-        );
+    if show_prompt && let Ok(mut prompt_text) = ui.texts.0.single_mut() {
         scratch.prompt_buf.clear();
-        scratch.prompt_buf.push_str(strings.talk_prompt_prefix);
-        scratch.prompt_buf.push(' ');
-        scratch.prompt_buf.push_str(&scratch.short_buf);
+        if let Some(pickup) = nearby_pickup {
+            scratch.prompt_buf.push_str(strings.pickup_prompt_prefix);
+            scratch.prompt_buf.push(' ');
+            scratch.prompt_buf.push_str(pickup.name.get(lang));
+        } else if let Some(near) = inputs.state.nearby_npc {
+            write_localized_short_name(
+                near.id,
+                near.display_name,
+                near.role,
+                near.topic_id,
+                lang,
+                &mut scratch.short_buf,
+            );
+            scratch.prompt_buf.push_str(strings.talk_prompt_prefix);
+            scratch.prompt_buf.push(' ');
+            scratch.prompt_buf.push_str(&scratch.short_buf);
+        }
         if prompt_text.as_str() != scratch.prompt_buf.as_str() {
             prompt_text.0.clear();
             prompt_text.0.push_str(&scratch.prompt_buf);
@@ -736,9 +859,13 @@ pub fn update_npc_dialogue_system(
     }
 
     if let Ok(mut body_text) = ui.texts.2.single_mut() {
-        let desired_body = match active.selected_choice {
-            Some(idx) if idx < script.choices.len() => script.choices[idx].reply.get(lang),
-            _ => script.greeting.get(lang),
+        let desired_body = if let Some(quest_reply) = active.quest_reply {
+            quest_reply.get(lang)
+        } else {
+            match active.selected_choice {
+                Some(idx) if idx < script.choices.len() => script.choices[idx].reply.get(lang),
+                _ => script.greeting.get(lang),
+            }
         };
         if body_text.as_str() != desired_body {
             body_text.0.clear();
@@ -746,7 +873,33 @@ pub fn update_npc_dialogue_system(
         }
     }
 
-    for (choice_slot, mut text) in &mut ui.texts.3 {
+    let quest_beat = inputs
+        .quest
+        .as_ref()
+        .and_then(|q| q.quest.quest_dialogue_for_npc(active.id));
+    if let Ok(mut q_root) = ui.quest_choice_root.single_mut() {
+        let desired = if quest_beat.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if q_root.display != desired {
+            q_root.display = desired;
+        }
+    }
+    if let Some(beat) = quest_beat
+        && let Ok(mut q_text) = ui.texts.3.single_mut()
+    {
+        scratch.choice_buf.clear();
+        scratch.choice_buf.push_str("[Q] ");
+        scratch.choice_buf.push_str(beat.choice_prompt.get(lang));
+        if q_text.as_str() != scratch.choice_buf.as_str() {
+            q_text.0.clear();
+            q_text.0.push_str(&scratch.choice_buf);
+        }
+    }
+
+    for (choice_slot, mut text) in &mut ui.texts.4 {
         if let Some(choice) = script.choices.get(choice_slot.0) {
             scratch.choice_buf.clear();
             scratch
@@ -760,7 +913,7 @@ pub fn update_npc_dialogue_system(
         }
     }
 
-    if let Ok(mut close_text) = ui.texts.4.single_mut()
+    if let Ok(mut close_text) = ui.texts.5.single_mut()
         && close_text.as_str() != strings.dialogue_close
     {
         close_text.0.clear();

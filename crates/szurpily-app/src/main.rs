@@ -17,6 +17,7 @@ mod mesh_kit;
 mod minimap;
 mod npcs;
 mod props;
+mod quest;
 mod scene;
 mod settlement;
 mod terrain_builder;
@@ -84,6 +85,10 @@ use crate::{
     minimap::{MinimapSourcePlans, update_minimap_system},
     npcs::{animate_npcs_system, spawn_medieval_npcs},
     props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
+    quest::{
+        QuestRuntimeState, spawn_quest_pickups_and_sparks,
+        update_quest_pickups_and_tracker_system,
+    },
     scene::setup_baltic_atmosphere_and_sun,
     settlement::spawn_full_1270_settlement,
     terrain_builder::{load_terrain_resource, spawn_terrain_and_water},
@@ -201,6 +206,7 @@ fn run_web_app() -> Result<(), String> {
     .insert_resource(WorldCollidersResource(colliders))
     .insert_resource(VirtualControlsState::default())
     .insert_resource(DialogueUiState::default())
+    .insert_resource(QuestRuntimeState::default())
     .insert_resource(ActiveLanguage(initial_lang))
     .insert_resource(InitialInteractivePreset(preset, false))
     .add_systems(
@@ -217,6 +223,7 @@ fn run_web_app() -> Result<(), String> {
                 spawn_waterfront_fisheries,
                 spawn_medieval_npcs,
                 spawn_medieval_animals,
+                spawn_quest_pickups_and_sparks,
             )
                 .chain(),
             setup_interactive_camera,
@@ -231,6 +238,7 @@ fn run_web_app() -> Result<(), String> {
             (
                 sync_hud_layout_system,
                 update_virtual_controls_system,
+                update_quest_pickups_and_tracker_system,
                 update_npc_dialogue_system,
                 sync_pointer_lock,
                 explorer_camera_control,
@@ -311,6 +319,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .insert_resource(WorldCollidersResource(colliders))
             .insert_resource(VirtualControlsState::default())
             .insert_resource(DialogueUiState::default())
+            .insert_resource(QuestRuntimeState::default())
             .insert_resource(ActiveLanguage(config.language))
             .insert_resource(InitialInteractivePreset(preset, start_free_fly))
             .add_systems(
@@ -327,6 +336,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_waterfront_fisheries,
                         spawn_medieval_npcs,
                         spawn_medieval_animals,
+                        spawn_quest_pickups_and_sparks,
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -341,6 +351,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     (
                         sync_hud_layout_system,
                         update_virtual_controls_system,
+                        update_quest_pickups_and_tracker_system,
                         update_npc_dialogue_system,
                         sync_pointer_lock,
                         explorer_camera_control,
@@ -366,10 +377,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
         }
         RunMode::CaptureSingle { .. } | RunMode::CaptureAll { .. } => {
             let jobs = resolve_capture_jobs(&config.mode)?;
-            let hud_plans = config.capture_with_hud.then(|| MinimapSourcePlans {
+            let plans = MinimapSourcePlans {
                 settlement: plan_settlement(&terrain_res.0),
                 hillfort: plan_hillfort(),
-            });
+            };
             let mut app = App::new();
             app.add_plugins(
                 DefaultPlugins
@@ -391,6 +402,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 MaterialPlugin::<SzurpilyGrassMaterial>::default(),
             ))
             .insert_resource(terrain_res)
+            .insert_resource(plans)
+            .insert_resource(QuestRuntimeState::default())
             .insert_resource(HeadlessCaptureState::new(jobs, config.width, config.height))
             .add_systems(
                 Startup,
@@ -406,6 +419,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_waterfront_fisheries,
                         spawn_medieval_npcs,
                         spawn_medieval_animals,
+                        spawn_quest_pickups_and_sparks,
                     )
                         .chain(),
                     setup_headless_camera,
@@ -425,9 +439,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 ),
             );
 
-            if let Some(plans) = hud_plans {
-                app.insert_resource(plans)
-                    .insert_resource(VirtualControlsState::default())
+            if config.capture_with_hud {
+                app.insert_resource(VirtualControlsState::default())
                     .insert_resource(DialogueUiState {
                         forced_open_npc_id: config.open_dialogue_npc.clone(),
                         ..default()
@@ -442,6 +455,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         Update,
                         (
                             sync_hud_layout_system,
+                            update_quest_pickups_and_tracker_system,
                             update_npc_dialogue_system,
                             update_minimap_system,
                             update_pointer_crosshair,
