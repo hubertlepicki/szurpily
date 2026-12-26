@@ -117,6 +117,10 @@ pub enum TouchBinding {
     ToggleLanguage,
     ToggleAreaInfo,
     ToggleMinimap,
+    Interact,
+    DialogueChoice1,
+    DialogueChoice2,
+    DialogueClose,
 }
 
 impl TouchBinding {

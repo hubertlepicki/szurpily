@@ -7,11 +7,14 @@ use bevy::{
 use szurpily_domain::{
     controls::ResponsiveHudLayout,
     coordinates::{WorldPoint, world_to_map},
+    dialogue::{CHIEF_SJURPA_ID, CORE_NAMED_NPC_IDS, write_localized_short_name},
     hillfort::HillfortPlan,
     i18n::{Language, ZoneId, ui_strings},
     minimap::{
-        heading_to_minimap_rotation_rad, minimap_pois, render_minimap_rgba, world_to_minimap_uv,
+        MinimapNpcPinKind, heading_to_minimap_rotation_rad, minimap_pois, project_npc_to_minimap,
+        render_minimap_rgba, world_to_minimap_uv,
     },
+    npcs::NpcRole,
     props::zone_id_at,
     settlement::SettlementPlan,
     terrain::TerrainSampler,
@@ -19,11 +22,13 @@ use szurpily_domain::{
 
 use crate::{
     camera::ExplorerCamera,
+    dialogue::DialogueUiState,
     hud::{
         ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudCollapseMemory, HudOverlayRoot,
         HudPointerBlocker, HudTextSlot, MinimapDisplayPx, PANEL_BG, TouchControlAction,
         VirtualControlsState,
     },
+    npcs::DialogueReadyNpc,
     terrain_builder::TerrainResource,
 };
 
@@ -72,6 +77,24 @@ pub struct MinimapPoiDot(pub ZoneId);
 
 #[derive(Component)]
 pub struct MinimapPoiLabel(pub ZoneId);
+
+/// Live minimap pin for one of the 18 Core Named Characters (Chief Šjurpa gets Gold Crown diamond).
+#[derive(Component, Clone, Copy)]
+pub struct MinimapCoreNpcPin {
+    pub npc_id: &'static str,
+    pub is_chief: bool,
+}
+
+/// Pulsing highlight ring rendered around the currently nearby or conversing named NPC.
+#[derive(Component)]
+pub struct MinimapActiveNpcRing;
+
+/// Compact floating name pill attached beside the active highlighted NPC on the minimap.
+#[derive(Component)]
+pub struct MinimapActiveNpcTag;
+
+#[derive(Component)]
+pub struct MinimapActiveNpcTagText;
 
 pub fn build_minimap_image(sampler: &TerrainSampler, plans: &MinimapSourcePlans) -> Image {
     let rgba = render_minimap_rgba(sampler, &plans.settlement, &plans.hillfort, MINIMAP_TEX_SIZE);
@@ -367,6 +390,110 @@ pub fn spawn_minimap_panel(
                     }
                 }
 
+                // Live role-tinted pins for all 18 Core Named Characters (Chief Šjurpa = Gold Crown diamond)
+                for &npc_id in CORE_NAMED_NPC_IDS {
+                    let is_chief = npc_id == CHIEF_SJURPA_ID;
+                    let role = match npc_id {
+                        id if id == CHIEF_SJURPA_ID => NpcRole::Chief,
+                        "gintaras-blacksmith" => NpcRole::Blacksmith,
+                        "child-chore-smithy-helper" => NpcRole::Child,
+                        "potter-targowisko" => NpcRole::Potter,
+                        "vykintas-noble-elder" => NpcRole::NobleElder,
+                        "zygimantas-beekeeper" => NpcRole::Beekeeper,
+                        "dobrawa-captive-laborer" => NpcRole::Villager,
+                        "kestutis-bridge-sentry" => NpcRole::Guard,
+                        "skirgaila-majdan-retinue" => NpcRole::RetinueWarrior,
+                        "cavalry-daumantas" | "cavalry-algirdas" | "cavalry-mindaugas" => {
+                            NpcRole::MountedWarrior
+                        }
+                        "fisherman-szurpily-pier" | "fisherman-kluczysko-pier" => {
+                            NpcRole::FishermanPier
+                        }
+                        _ => NpcRole::Merchant,
+                    };
+                    let [r, g, b] = MinimapNpcPinKind::from_npc(npc_id, role).accent_rgb();
+                    let pin_px = if is_chief { 9.0 } else { 5.5 };
+                    let border_col = if is_chief {
+                        Color::srgb_u8(138, 28, 31)
+                    } else {
+                        Color::srgba(0.06, 0.05, 0.04, 0.92)
+                    };
+                    canvas.spawn((
+                        MinimapCoreNpcPin { npc_id, is_chief },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(-100.0),
+                            top: Val::Px(-100.0),
+                            width: Val::Px(pin_px),
+                            height: Val::Px(pin_px),
+                            border: UiRect::all(Val::Px(if is_chief { 1.5 } else { 1.0 })),
+                            border_radius: BorderRadius::all(Val::Px(if is_chief {
+                                1.5
+                            } else {
+                                pin_px * 0.5
+                            })),
+                            ..default()
+                        },
+                        UiTransform::from_rotation(Rot2::radians(if is_chief {
+                            std::f32::consts::FRAC_PI_4
+                        } else {
+                            0.0
+                        })),
+                        BorderColor::all(border_col),
+                        BackgroundColor(Color::srgb_u8(r, g, b)),
+                        Pickable::IGNORE,
+                    ));
+                }
+
+                // Active nearby/speaking named NPC pulsing ring + floating name pill
+                canvas.spawn((
+                    MinimapActiveNpcRing,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        display: Display::None,
+                        left: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        width: Val::Px(14.0),
+                        height: Val::Px(14.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgb(1.0, 0.92, 0.48)),
+                    BackgroundColor(Color::srgba(0.98, 0.82, 0.30, 0.18)),
+                    Pickable::IGNORE,
+                ));
+                canvas
+                    .spawn((
+                        MinimapActiveNpcTag,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            display: Display::None,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgb(0.96, 0.80, 0.34)),
+                        BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.90)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|tag| {
+                        tag.spawn((
+                            MinimapActiveNpcTagText,
+                            Text::new(""),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: FontSize::Px(9.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.94, 0.68)),
+                            Pickable::IGNORE,
+                        ));
+                    });
+
                 // Live player position & heading directional arrow
                 canvas.spawn((
                     MinimapPlayerArrow,
@@ -388,9 +515,11 @@ pub fn spawn_minimap_panel(
 
 #[derive(SystemParam)]
 pub struct MinimapInputs<'w> {
+    time: Res<'w, Time>,
     keys: Res<'w, ButtonInput<KeyCode>>,
     terrain: Res<'w, TerrainResource>,
     virtual_controls: Res<'w, VirtualControlsState>,
+    dialogue: Option<Res<'w, DialogueUiState>>,
     lang: Res<'w, ActiveLanguage>,
     metrics: Res<'w, MinimapDisplayPx>,
     collapse: ResMut<'w, HudCollapseMemory>,
@@ -401,6 +530,7 @@ pub struct MinimapStateCache<'s> {
     last_lang: Local<'s, Option<Language>>,
     last_arrow: Local<'s, Option<(f32, f32, f32, f32)>>,
     last_side: Local<'s, f32>,
+    active_name_buf: Local<'s, String>,
 }
 
 type MapBodyNodes<'w, 's> = Query<
@@ -411,28 +541,86 @@ type MapBodyNodes<'w, 's> = Query<
         With<MinimapBody>,
         Without<MinimapPlayerArrow>,
         Without<MinimapPinned>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcRing>,
+        Without<MinimapActiveNpcTag>,
     ),
 >;
 type ArrowNodes<'w, 's> = Query<
     'w,
     's,
     (&'static mut Node, &'static mut UiTransform),
-    (With<MinimapPlayerArrow>, Without<MinimapPinned>),
+    (
+        With<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcRing>,
+        Without<MinimapActiveNpcTag>,
+    ),
 >;
 type PinNodes<'w, 's> = Query<
     'w,
     's,
     (&'static MinimapPinned, &'static mut Node),
-    (Without<MinimapBody>, Without<MinimapPlayerArrow>),
+    (
+        Without<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcRing>,
+        Without<MinimapActiveNpcTag>,
+    ),
+>;
+type CoreNpcPinNodes<'w, 's> = Query<
+    'w,
+    's,
+    (&'static MinimapCoreNpcPin, &'static mut Node),
+    (
+        Without<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+        Without<MinimapActiveNpcRing>,
+        Without<MinimapActiveNpcTag>,
+    ),
+>;
+type ActiveNpcRingNodes<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<MinimapActiveNpcRing>,
+        Without<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcTag>,
+    ),
+>;
+type ActiveNpcTagNodes<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<MinimapActiveNpcTag>,
+        Without<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+        Without<MinimapCoreNpcPin>,
+        Without<MinimapActiveNpcRing>,
+    ),
 >;
 
 #[derive(SystemParam)]
 pub struct MinimapQueries<'w, 's> {
     map_body: MapBodyNodes<'w, 's>,
     arrow: ArrowNodes<'w, 's>,
-    labels: Query<'w, 's, (&'static MinimapPoiLabel, &'static mut Text)>,
+    labels: Query<'w, 's, (&'static MinimapPoiLabel, &'static mut Text), Without<MinimapActiveNpcTagText>>,
     dots: Query<'w, 's, (&'static MinimapPoiDot, &'static mut BorderColor)>,
     pins: PinNodes<'w, 's>,
+    core_npc_pins: CoreNpcPinNodes<'w, 's>,
+    active_npc_ring: ActiveNpcRingNodes<'w, 's>,
+    active_npc_tag: ActiveNpcTagNodes<'w, 's>,
+    active_npc_tag_text: Query<'w, 's, &'static mut Text, (With<MinimapActiveNpcTagText>, Without<MinimapPoiLabel>)>,
+    npcs: Query<'w, 's, (&'static Transform, &'static DialogueReadyNpc)>,
 }
 
 pub fn update_minimap_system(
@@ -548,5 +736,89 @@ pub fn update_minimap_system(
             idle_border
         };
         border.set_if_neq(desired);
+    }
+
+    // Update live positions of the 18 Core Named Character pins (Chief Šjurpa + 17 named residents)
+    for (pin, mut pin_node) in &mut ui.core_npc_pins {
+        if let Some((npc_tf, _)) = ui.npcs.iter().find(|(_, npc)| npc.id == pin.npc_id) {
+            let npc_map = world_to_map(WorldPoint::new(
+                npc_tf.translation.x,
+                npc_tf.translation.y,
+                npc_tf.translation.z,
+            ));
+            let (nu, nv) = project_npc_to_minimap(npc_map);
+            let half = if pin.is_chief { 4.5 } else { 2.75 };
+            let lx = (nu * side - half).clamp(2.0, side - half * 2.0 - 2.0);
+            let ty = (nv * side - half).clamp(2.0, side - half * 2.0 - 2.0);
+            if pin_node.left != Val::Px(lx) {
+                pin_node.left = Val::Px(lx);
+            }
+            if pin_node.top != Val::Px(ty) {
+                pin_node.top = Val::Px(ty);
+            }
+        }
+    }
+
+    // Pulse & label the currently nearby or conversing named NPC (including secondary named NPCs)
+    let highlight = inputs.dialogue.as_ref().and_then(|d| d.minimap_highlight);
+    if let Some(info) = highlight {
+        let npc_map = world_to_map(WorldPoint::new(
+            info.world_pos.x,
+            info.world_pos.y,
+            info.world_pos.z,
+        ));
+        let (hu, hv) = project_npc_to_minimap(npc_map);
+        let cx = hu * side;
+        let cy = hv * side;
+        let pulse = (inputs.time.elapsed_secs() * 5.0).sin() * 1.5;
+        let ring_size = (if info.in_dialogue { 16.0 } else { 13.5 }) + pulse;
+        let ring_half = ring_size * 0.5;
+        if let Ok(mut ring_node) = ui.active_npc_ring.single_mut() {
+            if ring_node.display != Display::Flex {
+                ring_node.display = Display::Flex;
+            }
+            ring_node.width = Val::Px(ring_size);
+            ring_node.height = Val::Px(ring_size);
+            ring_node.left = Val::Px((cx - ring_half).clamp(0.0, side - ring_size));
+            ring_node.top = Val::Px((cy - ring_half).clamp(0.0, side - ring_size));
+        }
+        if let Ok(mut tag_node) = ui.active_npc_tag.single_mut() {
+            if tag_node.display != Display::Flex {
+                tag_node.display = Display::Flex;
+            }
+            let tag_x = (cx - 28.0).clamp(4.0, (side - 86.0).max(4.0));
+            let tag_y = if cy > 26.0 {
+                (cy - 22.0).max(4.0)
+            } else {
+                (cy + 10.0).min(side - 18.0)
+            };
+            tag_node.left = Val::Px(tag_x);
+            tag_node.top = Val::Px(tag_y);
+        }
+        if let Ok(mut tag_text) = ui.active_npc_tag_text.single_mut() {
+            write_localized_short_name(
+                info.id,
+                info.display_name,
+                info.role,
+                info.topic_id,
+                inputs.lang.0,
+                &mut cache.active_name_buf,
+            );
+            if tag_text.as_str() != cache.active_name_buf.as_str() {
+                tag_text.0.clear();
+                tag_text.0.push_str(&cache.active_name_buf);
+            }
+        }
+    } else {
+        if let Ok(mut ring_node) = ui.active_npc_ring.single_mut()
+            && ring_node.display != Display::None
+        {
+            ring_node.display = Display::None;
+        }
+        if let Ok(mut tag_node) = ui.active_npc_tag.single_mut()
+            && tag_node.display != Display::None
+        {
+            tag_node.display = Display::None;
+        }
     }
 }

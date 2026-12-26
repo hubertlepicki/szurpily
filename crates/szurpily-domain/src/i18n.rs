@@ -228,6 +228,10 @@ pub struct UiStrings {
     pub map_title: &'static str,
     pub map_toggle_hide: &'static str,
     pub map_toggle_show: &'static str,
+    pub talk_prompt_prefix: &'static str,
+    pub btn_talk: &'static str,
+    pub dialogue_close: &'static str,
+    pub chief_badge: &'static str,
 }
 
 pub const fn ui_strings(lang: Language) -> UiStrings {
@@ -240,7 +244,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Chód",
             mode_water: "Pływanie",
             mode_fly: "Swobodny lot",
-            controls_legend: "Kliknij widok: mysz · Esc zwalnia · W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
+            controls_legend: "Kliknij widok: mysz · Esc zwalnia · W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · E rozmowa · F lot · M mapa · I opis · L język · H HUD",
             btn_jump: "Skok",
             btn_ascend: "W górę",
             btn_descend: "W dół",
@@ -253,6 +257,10 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             map_title: "MAPA · 1270",
             map_toggle_hide: "Ukryj [M]",
             map_toggle_show: "Mapa [M]",
+            talk_prompt_prefix: "[E] Porozmawiaj z:",
+            btn_talk: "Rozmawiaj",
+            dialogue_close: "Do zobaczenia [Esc / E]",
+            chief_badge: "KUNIGAS · WÓDZ SZURPIŁ",
         },
         Language::En => UiStrings {
             window_title: "Szurpiły · 1270 AD",
@@ -262,7 +270,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Ground Walk",
             mode_water: "Floating on Water",
             mode_fly: "Free-Fly",
-            controls_legend: "Click view for mouse look · Esc releases · W/S move · A/D strafe · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
+            controls_legend: "Click view for mouse look · Esc releases · W/S move · A/D strafe · Arrows turn · Space jump · E talk · F fly · M map · I info · L lang · H HUD",
             btn_jump: "Jump",
             btn_ascend: "Up",
             btn_descend: "Down",
@@ -275,6 +283,10 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             map_title: "MAP · 1270",
             map_toggle_hide: "Hide [M]",
             map_toggle_show: "Map [M]",
+            talk_prompt_prefix: "[E] Talk to:",
+            btn_talk: "Talk",
+            dialogue_close: "Farewell [Esc / E]",
+            chief_badge: "KUNIGAS · CHIEF OF SZURPIŁY",
         },
     }
 }

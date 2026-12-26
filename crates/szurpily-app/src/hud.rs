@@ -21,6 +21,7 @@ use szurpily_domain::{
 
 use crate::{
     camera::{ExplorerCamera, PointerLookFrame},
+    dialogue::{DIALOGUE_CHOICE_ACTIVE_BG, DialogueUiState, spawn_dialogue_ui},
     minimap::{
         MinimapBody, MinimapLayoutSlot, MinimapSourcePlans, build_minimap_image,
         build_player_arrow_image, spawn_minimap_panel,
@@ -85,6 +86,8 @@ pub enum HudLayoutSlot {
     FlyButton,
     AscendButton,
     DescendButton,
+    ProximityPrompt,
+    DialoguePanel,
 }
 
 /// Headless captures pass an explicit viewport because they have no primary window.
@@ -164,6 +167,10 @@ pub enum TouchControlAction {
     ToggleLanguage,
     ToggleAreaInfo,
     ToggleMinimap,
+    Interact,
+    DialogueChoice1,
+    DialogueChoice2,
+    DialogueClose,
 }
 
 impl TouchControlAction {
@@ -180,6 +187,10 @@ impl TouchControlAction {
             Self::ToggleLanguage => TouchBinding::ToggleLanguage,
             Self::ToggleAreaInfo => TouchBinding::ToggleAreaInfo,
             Self::ToggleMinimap => TouchBinding::ToggleMinimap,
+            Self::Interact => TouchBinding::Interact,
+            Self::DialogueChoice1 => TouchBinding::DialogueChoice1,
+            Self::DialogueChoice2 => TouchBinding::DialogueChoice2,
+            Self::DialogueClose => TouchBinding::DialogueClose,
         }
     }
 }
@@ -199,6 +210,10 @@ pub struct VirtualControlsState {
     pub toggle_lang_just_pressed: bool,
     pub toggle_info_just_pressed: bool,
     pub toggle_map_just_pressed: bool,
+    pub interact_just_pressed: bool,
+    pub dialogue_choice1_just_pressed: bool,
+    pub dialogue_choice2_just_pressed: bool,
+    pub dialogue_close_just_pressed: bool,
     /// Latched true when the pointer is captured by a HUD control (blocks canvas look).
     pub mouse_captured_by_ui: bool,
     panel_mouse_captured: bool,
@@ -210,6 +225,10 @@ pub struct VirtualControlsState {
     prev_lang_held: bool,
     prev_info_held: bool,
     prev_map_held: bool,
+    prev_interact_held: bool,
+    prev_choice1_held: bool,
+    prev_choice2_held: bool,
+    prev_close_held: bool,
 }
 
 impl VirtualControlsState {
@@ -639,7 +658,7 @@ pub fn setup_explorer_hud(
                 );
                 spawn_label_button(
                     actions,
-                    font,
+                    font.clone(),
                     HudButtonSpec {
                         action: TouchControlAction::Descend,
                         label: strings.btn_descend,
@@ -651,6 +670,9 @@ pub fn setup_explorer_hud(
                     },
                 );
             });
+            // 5. NPC proximity prompt & medieval dialogue panel
+            spawn_dialogue_ui(root, font, lang.0, &layout);
+
             root.spawn((
                 Name::new("Pointer Crosshair"),
                 PointerCrosshair,
@@ -763,7 +785,6 @@ type HudButtonQuery<'w, 's> = Query<
         &'static UiGlobalTransform,
         &'static mut BackgroundColor,
     ),
-    Without<HudPointerBlocker>,
 >;
 
 type HudBlockerQuery<'w, 's> = Query<
@@ -810,19 +831,32 @@ fn set_display(node: &mut Node, display: Display) {
     }
 }
 
+#[derive(SystemParam)]
+pub struct VirtualControlResources<'w> {
+    mouse_buttons: Res<'w, ButtonInput<MouseButton>>,
+    touches: Res<'w, Touches>,
+    state: ResMut<'w, VirtualControlsState>,
+    look: Option<Res<'w, PointerLookFrame>>,
+    dialogue: Option<Res<'w, DialogueUiState>>,
+}
+
 /// Polls mouse pointer and multi-touch `Touches` against HUD buttons and panels.
 /// Processes presses/slides before activation readout and releases/prunes afterwards so single-frame
 /// taps fire once without sticking, consecutive taps never lose a rising edge, fast HUD clicks never
 /// leak into viewport pointer lock, and idle frames do not trigger Bevy change detection.
 pub fn update_virtual_controls_system(
     viewport: ViewportForce,
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
-    touches: Res<Touches>,
-    mut state: ResMut<VirtualControlsState>,
-    look: Option<Res<PointerLookFrame>>,
+    mut res: VirtualControlResources,
     mut ui: VirtualControlQueries,
 ) {
-    let mut next = state.clone();
+    let mouse_buttons = &res.mouse_buttons;
+    let touches = &res.touches;
+    let look = &res.look;
+    let selected_choice = res
+        .dialogue
+        .as_ref()
+        .and_then(|d| d.active.and_then(|a| a.selected_choice));
+    let mut next = res.state.clone();
     next.forward = false;
     next.backward = false;
     next.strafe_left = false;
@@ -846,12 +880,20 @@ pub fn update_virtual_controls_system(
         next.toggle_lang_just_pressed = false;
         next.toggle_info_just_pressed = false;
         next.toggle_map_just_pressed = false;
+        next.interact_just_pressed = false;
+        next.dialogue_choice1_just_pressed = false;
+        next.dialogue_choice2_just_pressed = false;
+        next.dialogue_close_just_pressed = false;
         next.prev_jump_held = false;
         next.prev_fly_held = false;
         next.prev_lang_held = false;
         next.prev_info_held = false;
         next.prev_map_held = false;
-        state.set_if_neq(next);
+        next.prev_interact_held = false;
+        next.prev_choice1_held = false;
+        next.prev_choice2_held = false;
+        next.prev_close_held = false;
+        res.state.set_if_neq(next);
         return;
     }
 
@@ -908,6 +950,10 @@ pub fn update_virtual_controls_system(
     let mut lang_held = false;
     let mut info_held = false;
     let mut map_held = false;
+    let mut interact_held = false;
+    let mut choice1_held = false;
+    let mut choice2_held = false;
+    let mut close_held = false;
 
     for (&action, computed, ui_tf, mut bg) in &mut ui.buttons {
         let valid = !computed.is_empty();
@@ -933,12 +979,23 @@ pub fn update_virtual_controls_system(
                 TouchControlAction::ToggleLanguage => lang_held = true,
                 TouchControlAction::ToggleAreaInfo => info_held = true,
                 TouchControlAction::ToggleMinimap => map_held = true,
+                TouchControlAction::Interact => interact_held = true,
+                TouchControlAction::DialogueChoice1 => choice1_held = true,
+                TouchControlAction::DialogueChoice2 => choice2_held = true,
+                TouchControlAction::DialogueClose => close_held = true,
             }
         }
+        let is_selected_choice = matches!(
+            (action, selected_choice),
+            (TouchControlAction::DialogueChoice1, Some(0))
+                | (TouchControlAction::DialogueChoice2, Some(1))
+        );
         let desired_bg = if pressed {
             BackgroundColor(BTN_PRESSED_BG)
         } else if !pointer_captured && cursor_over && !mouse_down {
             BackgroundColor(BTN_HOVER_BG)
+        } else if is_selected_choice {
+            BackgroundColor(DIALOGUE_CHOICE_ACTIVE_BG)
         } else {
             BackgroundColor(BTN_IDLE_BG)
         };
@@ -959,6 +1016,10 @@ pub fn update_virtual_controls_system(
     next.toggle_lang_just_pressed = rising_edge(next.prev_lang_held, lang_held);
     next.toggle_info_just_pressed = rising_edge(next.prev_info_held, info_held);
     next.toggle_map_just_pressed = rising_edge(next.prev_map_held, map_held);
+    next.interact_just_pressed = rising_edge(next.prev_interact_held, interact_held);
+    next.dialogue_choice1_just_pressed = rising_edge(next.prev_choice1_held, choice1_held);
+    next.dialogue_choice2_just_pressed = rising_edge(next.prev_choice2_held, choice2_held);
+    next.dialogue_close_just_pressed = rising_edge(next.prev_close_held, close_held);
 
     // 3. Release ended mouse/touch interactions and prune stale non-mouse touch entries AFTER readout.
     if !mouse_down {
@@ -973,7 +1034,7 @@ pub fn update_virtual_controls_system(
     }
     next.ownership
         .retain_ids(|id| id == POINTER_MOUSE_ID || touches.get_pressed(id).is_some());
-    next.prune_released_touches(&touches);
+    next.prune_released_touches(touches);
 
     // Record post-release held state so consecutive single-frame fast taps both trigger rising edges.
     let mut still_jump = false;
@@ -981,12 +1042,20 @@ pub fn update_virtual_controls_system(
     let mut still_lang = false;
     let mut still_info = false;
     let mut still_map = false;
+    let mut still_interact = false;
+    let mut still_choice1 = false;
+    let mut still_choice2 = false;
+    let mut still_close = false;
     next.ownership.for_each_held(|held| match held {
         TouchBinding::Jump => still_jump = true,
         TouchBinding::ToggleFly => still_fly = true,
         TouchBinding::ToggleLanguage => still_lang = true,
         TouchBinding::ToggleAreaInfo => still_info = true,
         TouchBinding::ToggleMinimap => still_map = true,
+        TouchBinding::Interact => still_interact = true,
+        TouchBinding::DialogueChoice1 => still_choice1 = true,
+        TouchBinding::DialogueChoice2 => still_choice2 = true,
+        TouchBinding::DialogueClose => still_close = true,
         _ => {}
     });
     next.prev_jump_held = still_jump;
@@ -994,8 +1063,12 @@ pub fn update_virtual_controls_system(
     next.prev_lang_held = still_lang;
     next.prev_info_held = still_info;
     next.prev_map_held = still_map;
+    next.prev_interact_held = still_interact;
+    next.prev_choice1_held = still_choice1;
+    next.prev_choice2_held = still_choice2;
+    next.prev_close_held = still_close;
 
-    state.set_if_neq(next);
+    res.state.set_if_neq(next);
 }
 
 #[derive(SystemParam)]
@@ -1365,6 +1438,30 @@ pub fn sync_hud_layout_system(
                 set_val(&mut node.width, Val::Px(layout.action_width_px));
                 set_val(&mut node.height, Val::Px(layout.action_height_px));
                 set_display(&mut node, descend_display);
+            }
+            HudLayoutSlot::ProximityPrompt => {
+                let bottom = if layout.compact { 42.0 } else { 22.0 };
+                let w = if layout.compact { 240.0 } else { 256.0 };
+                set_val(&mut node.bottom, Val::Px(bottom));
+                set_val(&mut node.width, Val::Px(w));
+                let next_margin = UiRect::left(Val::Px(-w * 0.5));
+                if node.margin != next_margin {
+                    node.margin = next_margin;
+                }
+            }
+            HudLayoutSlot::DialoguePanel => {
+                let bottom = if layout.compact { 42.0 } else { 22.0 };
+                let w = if layout.compact {
+                    (width - 220.0).clamp(320.0, 420.0)
+                } else {
+                    560.0
+                };
+                set_val(&mut node.bottom, Val::Px(bottom));
+                set_val(&mut node.width, Val::Px(w));
+                let next_margin = UiRect::left(Val::Px(-w * 0.5));
+                if node.margin != next_margin {
+                    node.margin = next_margin;
+                }
             }
         }
     }

@@ -27,7 +27,11 @@ use szurpily_domain::{
     props::walkable_surface_y,
 };
 
-use crate::{hud::VirtualControlsState, terrain_builder::TerrainResource};
+use crate::{
+    dialogue::DialogueUiState,
+    hud::VirtualControlsState,
+    terrain_builder::TerrainResource,
+};
 
 const PLAYER_EYE_HEIGHT_M: f32 = 1.72;
 const PLAYER_COLLISION_RADIUS_M: f32 = 0.42;
@@ -191,6 +195,7 @@ pub struct ExplorerInputParams<'w> {
     touches: Res<'w, Touches>,
     virtual_controls: Res<'w, VirtualControlsState>,
     look: Res<'w, PointerLookFrame>,
+    dialogue: Option<Res<'w, DialogueUiState>>,
 }
 
 /// Last pointer-lock decision. Dialogue sets [`PointerLockReleaseRequest`] so the cursor unlocks on open.
@@ -454,26 +459,32 @@ pub fn explorer_camera_control(
         KeyCode::Digit9,
         KeyCode::Digit0,
     ];
-    let presets = canonical_presets();
-    for (idx, key) in digit_keys.iter().enumerate() {
-        if keys.just_pressed(*key)
-            && let Some(preset) = presets.get(idx)
-        {
-            *transform = preset_transform(preset);
-            let (yaw, pitch, _) = transform.rotation.to_euler(EulerRot::YXZ);
-            controller.yaw = yaw;
-            controller.pitch = pitch;
-            controller.vertical_vel = 0.0;
-            controller.grounded = false;
-            controller.in_water = false;
-            // Elevated aerial presets switch into free-fly; street-level presets stay in walk mode
-            let ground_y = walkable_surface_y(&terrain.0, preset.eye_map);
-            controller.free_fly = preset.eye_height_above_datum_m > ground_y + 5.5;
-            if let Projection::Perspective(ref mut persp) = *projection {
-                persp.fov = preset.fov_degrees.to_radians();
+    let digits_consumed = inputs
+        .dialogue
+        .as_ref()
+        .is_some_and(|d| d.consumed_digit_keys_this_frame);
+    if !digits_consumed {
+        let presets = canonical_presets();
+        for (idx, key) in digit_keys.iter().enumerate() {
+            if keys.just_pressed(*key)
+                && let Some(preset) = presets.get(idx)
+            {
+                *transform = preset_transform(preset);
+                let (yaw, pitch, _) = transform.rotation.to_euler(EulerRot::YXZ);
+                controller.yaw = yaw;
+                controller.pitch = pitch;
+                controller.vertical_vel = 0.0;
+                controller.grounded = false;
+                controller.in_water = false;
+                // Elevated aerial presets switch into free-fly; street-level presets stay in walk mode
+                let ground_y = walkable_surface_y(&terrain.0, preset.eye_map);
+                controller.free_fly = preset.eye_height_above_datum_m > ground_y + 5.5;
+                if let Projection::Perspective(ref mut persp) = *projection {
+                    persp.fov = preset.fov_degrees.to_radians();
+                }
+                info!("Jumped to preset {}: {}", preset.id, preset.label);
+                return;
             }
-            info!("Jumped to preset {}: {}", preset.id, preset.label);
-            return;
         }
     }
 

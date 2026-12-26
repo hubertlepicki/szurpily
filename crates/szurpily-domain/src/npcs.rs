@@ -12,6 +12,7 @@ pub enum NpcFaction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NpcRole {
+    Chief,
     Blacksmith,
     Potter,
     Beekeeper,
@@ -30,6 +31,7 @@ pub enum NpcRole {
 impl NpcRole {
     pub const fn override_slug(self) -> &'static str {
         match self {
+            Self::Chief => "chief",
             Self::Blacksmith => "blacksmith",
             Self::Potter => "potter",
             Self::Beekeeper => "beekeeper",
@@ -59,6 +61,7 @@ pub enum HeadgearKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CarriedItem {
     None,
+    ChiefStaff,
     BlacksmithHammer,
     SpearAndShield,
     FishingRod,
@@ -201,12 +204,12 @@ pub struct NpcActor {
 }
 
 impl NpcActor {
-    /// Body scale factor (`1.0` for adults; `0.62..=0.74` for children of varying ages).
+    /// Body scale factor (`1.07` for Chief Šjurpa; `1.0` for adults; `0.62..=0.74` for children).
     pub fn body_scale(&self) -> f32 {
-        if self.role == NpcRole::Child {
-            0.62 + (self.phase_offset.abs().fract()) * 0.12
-        } else {
-            1.0
+        match self.role {
+            NpcRole::Chief => 1.07,
+            NpcRole::Child => 0.62 + (self.phase_offset.abs().fract()) * 0.12,
+            _ => 1.0,
         }
     }
 }
@@ -258,6 +261,43 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let helper_yaw = segment_yaw(helper_station, hearth_pt);
 
     let mut npcs = vec![
+        // =========================================================================
+        // 0. HERO NPC: CHIEF ŠJURPA (KUNIGAS) ON GÓRA ZAMKOWA UPPER CITADEL (MAJDAN)
+        // =========================================================================
+        NpcActor {
+            id: "sjurpa-kunigas-chief",
+            display_name: "Chief Šjurpa",
+            role: NpcRole::Chief,
+            faction: NpcFaction::Yotvingian,
+            district: "Castle Hill — Upper Citadel",
+            dialogue: DialogueHook {
+                topic_id: "sjurpa_kunigas_chief_1270",
+                interaction_radius_m: 4.0,
+                greeting_hint: "Yotvingian chief (kunigas) commanding Szurpiły from the Upper Citadel.",
+            },
+            attire: PeriodAttire {
+                tunic_rgb: [0.54, 0.11, 0.13],
+                cloak_rgb: Some([0.18, 0.12, 0.10]),
+                trousers_rgb: [0.22, 0.17, 0.14],
+                headgear: HeadgearKind::FurTrimmedCap,
+                has_mail_hauberk: false,
+                has_beard: true,
+                carried_item: CarriedItem::ChiefStaff,
+            },
+            behavior: NpcBehavior::PatrolLoop {
+                waypoints: vec![
+                    MapPoint::new(19.0, 226.5),
+                    MapPoint::new(23.5, 228.5),
+                    MapPoint::new(23.8, 235.0),
+                    MapPoint::new(20.5, 232.5),
+                ],
+                speed_m_s: 0.72,
+                pause_secs: 4.5,
+            },
+            mounted: false,
+            horse_coat_rgb: default_bay,
+            phase_offset: 0.0,
+        },
         // =========================================================================
         // 1. TARGOWISKO MARKET & CRAFT QUARTER (Blacksmith, Potter, Merchants, Shoppers)
         // =========================================================================
@@ -1688,7 +1728,7 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
 
     // Lower rampart fighting-gallery sentries & wall patrols
     let lower_posts: &[(&'static str, &'static str, MapPoint, bool, f32)] = &[
-        ("wall-guard-lower-south-west", "Tautvydas (South Wall Sentry)", MapPoint::new(-38.0, 140.0), true, 0.4),
+        ("wall-guard-lower-south-west", "Tautmantas (South Wall Sentry)", MapPoint::new(-38.0, 140.0), true, 0.4),
         ("wall-guard-lower-south-east", "Rimgaudas (Bridgehead Wall Guard)", MapPoint::new(8.0, 120.0), false, 1.8),
         ("wall-guard-lower-west", "Narimantas (Kluczysko Wall Patrol)", MapPoint::new(-60.0, 237.0), true, 3.1),
         ("wall-guard-lower-se-gate", "Butvydas (SE Gate Wall Sentry)", MapPoint::new(94.0, 182.0), false, 4.5),
@@ -1769,7 +1809,7 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let tower_lookouts: &[LookoutSpec] = &[
         (
             "tower-guard-majdan-south",
-            "Gediminas (Majdan Signal Lookout)",
+            "Giedrius (Majdan Signal Lookout)",
             hillfort.majdan_watchtower,
             (0.95, -0.85),
             0.6,
@@ -1839,7 +1879,7 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let outer_cavalry: &[CavalrySpec] = &[
         (
             "cavalry-outer-east-site12",
-            "Vykintas (Outer Site 12 Rider)",
+            "Vykis (Outer Site 12 Rider)",
             "Eastern Frontier Outside Site 12",
             vec![
                 MapPoint::new(288.0, 178.0),
@@ -3113,5 +3153,39 @@ mod tests {
         assert_eq!(resolve_npc_override(&tmp, NpcRole::Merchant), None);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn chief_sjurpa_patrols_upper_citadel_clear_of_structures_with_elite_regalia() {
+        let sampler = load_sampler();
+        let npcs = plan_npcs(&sampler);
+        let chief = npcs
+            .iter()
+            .find(|n| n.id == "sjurpa-kunigas-chief")
+            .expect("Chief Šjurpa must be spawned in plan_npcs");
+        assert_eq!(chief.role, NpcRole::Chief);
+        assert_eq!(chief.role.override_slug(), "chief");
+        assert!((chief.body_scale() - 1.07).abs() < 1e-4);
+        assert_eq!(chief.attire.headgear, HeadgearKind::FurTrimmedCap);
+        assert_eq!(chief.attire.carried_item, CarriedItem::ChiefStaff);
+        assert!(chief.attire.cloak_rgb.is_some());
+        assert!(chief.attire.has_beard);
+
+        let NpcBehavior::PatrolLoop { waypoints, .. } = &chief.behavior else {
+            panic!("Chief Šjurpa must patrol the Upper Citadel");
+        };
+        let weapon_racks = [MapPoint::new(15.0, 229.0), MapPoint::new(28.0, 232.0)];
+        for &wp in waypoints {
+            assert!(
+                (18.5..=24.0).contains(&wp.east_m) && (226.0..=235.5).contains(&wp.north_m),
+                "Chief Šjurpa waypoint {wp:?} outside Upper Citadel court bounds"
+            );
+            for rack in weapon_racks {
+                assert!(
+                    wp.distance_to(rack) >= 2.5,
+                    "Chief Šjurpa waypoint {wp:?} too close to Majdan weapon rack {rack:?}"
+                );
+            }
+        }
     }
 }

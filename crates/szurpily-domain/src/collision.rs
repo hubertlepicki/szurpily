@@ -33,6 +33,8 @@ pub struct ObbCollider {
     pub half_d: f32,
     pub cos_yaw: f32,
     pub sin_yaw: f32,
+    /// True for open-sided structures (smithy pavilion, market stalls) whose interior is visible.
+    pub open_pavilion: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -91,6 +93,7 @@ impl WorldColliders {
                 half_d: (spec.depth_m * 0.5 - inset).max(0.5),
                 cos_yaw,
                 sin_yaw,
+                open_pavilion: matches!(b.kind, BuildingKind::Smithy | BuildingKind::MarketStall),
             };
             obbs.push(obb);
             let seat = compute_foundation_seat(sampler, b.center, spec, b.yaw_rad);
@@ -114,6 +117,7 @@ impl WorldColliders {
                             half_d: spec.depth_m * 0.5 + DWELLING_EAVE_Z_M,
                             cos_yaw,
                             sin_yaw,
+                            open_pavilion: false,
                         },
                         bottom_y: seat.floor_y + spec.wall_height_m - 0.35,
                         top_y: seat.floor_y + spec.ridge_height_m + 0.55,
@@ -133,6 +137,7 @@ impl WorldColliders {
                 half_d: hall_spec.depth_m * 0.5,
                 cos_yaw,
                 sin_yaw,
+                open_pavilion: false,
             };
             obbs.push(obb);
             let seat = compute_foundation_seat(sampler, h.center, hall_spec, h.yaw_rad);
@@ -148,6 +153,7 @@ impl WorldColliders {
                     half_d: hall_spec.depth_m * 0.5 + DWELLING_EAVE_Z_M,
                     cos_yaw,
                     sin_yaw,
+                    open_pavilion: false,
                 },
                 bottom_y: seat.floor_y + hall_spec.wall_height_m - 0.35,
                 top_y: seat.floor_y + hall_spec.ridge_height_m + 0.55,
@@ -159,6 +165,7 @@ impl WorldColliders {
             half_d: 2.0,
             cos_yaw: 1.0,
             sin_yaw: 0.0,
+            open_pavilion: false,
         };
         obbs.push(tower);
         let tower_gy = sampler.world_y(hillfort.majdan_watchtower);
@@ -188,6 +195,7 @@ impl WorldColliders {
                     half_d: gate.tower_depth_m * 0.5 + 0.15,
                     cos_yaw: c,
                     sin_yaw: s,
+                    open_pavilion: false,
                 };
                 obbs.push(obb);
                 let height = if side < 0.0 {
@@ -209,6 +217,7 @@ impl WorldColliders {
                         half_d: gate.tower_depth_m * 0.5 + 0.85,
                         cos_yaw: c,
                         sin_yaw: s,
+                        open_pavilion: false,
                     },
                     bottom_y: gate_gy + height - 0.15,
                     top_y: gate_gy + height + 3.2,
@@ -221,6 +230,7 @@ impl WorldColliders {
                     half_d: gate.tower_depth_m * 0.5 + 0.4,
                     cos_yaw: c,
                     sin_yaw: s,
+                    open_pavilion: false,
                 },
                 bottom_y: gate_gy + GATE_LINTEL_BOTTOM_M,
                 top_y: gate_gy + GATE_LINTEL_TOP_M,
@@ -236,6 +246,7 @@ impl WorldColliders {
                     half_d: 0.85,
                     cos_yaw: p.yaw_rad.cos(),
                     sin_yaw: p.yaw_rad.sin(),
+                    open_pavilion: true,
                 };
                 obbs.push(obb);
                 let gy = sampler.world_y(p.point);
@@ -254,6 +265,7 @@ impl WorldColliders {
                     half_d: 1.25,
                     cos_yaw: 1.0,
                     sin_yaw: 0.0,
+                    open_pavilion: false,
                 };
                 obbs.push(obb);
                 let gy = sampler.world_y(hay);
@@ -270,6 +282,7 @@ impl WorldColliders {
                     half_d: 0.70,
                     cos_yaw: yaw.cos(),
                     sin_yaw: yaw.sin(),
+                    open_pavilion: true,
                 };
                 obbs.push(obb);
                 let gy = sampler.world_y(wp);
@@ -292,6 +305,7 @@ impl WorldColliders {
                 half_d,
                 cos_yaw: hive.yaw_rad.cos(),
                 sin_yaw: hive.yaw_rad.sin(),
+                open_pavilion: true,
             };
             obbs.push(obb);
             let gy = sampler.world_y(hive.center);
@@ -410,6 +424,41 @@ impl WorldColliders {
             }
         }
         false
+    }
+
+    /// Returns `true` when the horizontal segment `from -> to` is clear of solid walls and
+    /// closed building OBBs (open-sided smithy pavilions, stalls, and low yard props do not block).
+    pub fn has_line_of_sight(&self, from: MapPoint, to: MapPoint) -> bool {
+        let dist = from.distance_to(to);
+        if dist < 0.05 {
+            return true;
+        }
+        let steps = ((dist / 0.25).ceil() as usize).clamp(2, 32);
+        for obb in &self.obbs {
+            if obb.open_pavilion {
+                continue;
+            }
+            let p0 = [obb_local_x(from, obb), 0.0, obb_local_z(from, obb)];
+            let p1 = [obb_local_x(to, obb), 0.0, obb_local_z(to, obb)];
+            if segment_hits_aabb_slab(
+                p0,
+                p1,
+                [-obb.half_w, -1.0, -obb.half_d],
+                [obb.half_w, 1.0, obb.half_d],
+            ) {
+                return false;
+            }
+        }
+        for s in 1..steps {
+            let t = s as f32 / steps as f32;
+            let pt = lerp_pt(from, to, t);
+            for wall in &self.walls {
+                if wall_penetration(pt, wall, 0.06).is_some() {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// Resolves horizontal movement from `from` to `desired` for a circle of `radius_m`,
@@ -699,6 +748,7 @@ fn push_watchtower_fly_boxes(fly_boxes: &mut Vec<FlyBox>, center: MapPoint, towe
             half_d: 2.0,
             cos_yaw: 1.0,
             sin_yaw: 0.0,
+            open_pavilion: false,
         },
         bottom_y: tower_gy - 1.6,
         top_y: tower_gy + 8.6,
@@ -711,6 +761,7 @@ fn push_watchtower_fly_boxes(fly_boxes: &mut Vec<FlyBox>, center: MapPoint, towe
             half_d: 2.25,
             cos_yaw: 1.0,
             sin_yaw: 0.0,
+            open_pavilion: false,
         },
         bottom_y: tower_gy + 6.0,
         top_y: tower_gy + 7.4,
@@ -723,6 +774,7 @@ fn push_watchtower_fly_boxes(fly_boxes: &mut Vec<FlyBox>, center: MapPoint, towe
             half_d: 2.70,
             cos_yaw: 1.0,
             sin_yaw: 0.0,
+            open_pavilion: false,
         },
         bottom_y: tower_gy + 8.5,
         top_y: tower_gy + WATCHTOWER_SPIRE_HEIGHT_M,
@@ -783,6 +835,7 @@ fn push_span_box(
             half_d: half_thickness,
             cos_yaw: de / len,
             sin_yaw: dn / len,
+            open_pavilion: false,
         },
         bottom_y,
         top_y,
@@ -1356,6 +1409,7 @@ mod tests {
                     half_d: 1.0,
                     cos_yaw: 1.0,
                     sin_yaw: 0.0,
+                    open_pavilion: false,
                 },
                 bottom_y: base_y - 2.0,
                 top_y: base_y + 4.0,
@@ -1381,6 +1435,7 @@ mod tests {
                     half_d: 1.5,
                     cos_yaw: 1.0,
                     sin_yaw: 0.0,
+                    open_pavilion: false,
                 },
                 bottom_y: base_y + 2.0,
                 top_y: base_y + 4.0,
@@ -1500,6 +1555,7 @@ mod tests {
                     half_d: 1.2,
                     cos_yaw: 1.0,
                     sin_yaw: 0.0,
+                    open_pavilion: false,
                 },
                 // Soffit below flight_floor_y (simulating steep-slope 4m cell support exceeding lintel soffit)
                 bottom_y: floor - 0.1,
@@ -1566,6 +1622,7 @@ mod tests {
                     half_d: 0.5,
                     cos_yaw: 1.0,
                     sin_yaw: 0.0,
+                    open_pavilion: false,
                 },
                 bottom_y: slide_y - 3.0,
                 top_y: slide_y + 3.0,
@@ -1591,5 +1648,21 @@ mod tests {
             lintel_map.east_m > 0.0 && lintel_res.y <= slide_y - 3.0 - radius + 0.05,
             "upward-diagonal lintel sweep must slide along soffit without tunneling: {lintel_res:?}"
         );
+
+        // 9. Line of sight is blocked by solid walls and buildings, open across clear space
+        let house = settlement
+            .buildings
+            .iter()
+            .find(|b| b.id == "pod-house-01")
+            .unwrap();
+        let left_side = MapPoint::new(house.center.east_m - 6.0, house.center.north_m);
+        let right_side = MapPoint::new(house.center.east_m + 6.0, house.center.north_m);
+        assert!(
+            !colliders.has_line_of_sight(left_side, right_side),
+            "line of sight must be blocked through a solid house"
+        );
+        let open_a = crate::props::default_market_spawn_preset(&sampler).eye_map;
+        let open_b = MapPoint::new(open_a.east_m + 2.0, open_a.north_m + 2.0);
+        assert!(colliders.has_line_of_sight(open_a, open_b));
     }
 }

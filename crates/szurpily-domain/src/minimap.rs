@@ -1,7 +1,9 @@
 use crate::{
     coordinates::{MapPoint, landmarks},
+    dialogue::CHIEF_SJURPA_ID,
     hillfort::HillfortPlan,
     i18n::ZoneId,
+    npcs::NpcRole,
     settlement::{PathKind, SettlementPlan},
     terrain::TerrainSampler,
 };
@@ -112,6 +114,61 @@ const MINIMAP_POIS: &[MinimapPoi] = &[
 
 pub fn minimap_pois() -> &'static [MinimapPoi] {
     MINIMAP_POIS
+}
+
+/// Role-tinted pin category for named NPCs rendered live on the top-right minimap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MinimapNpcPinKind {
+    Chief,
+    CraftTrade,
+    NobleRural,
+    GarrisonCavalry,
+    Waterfront,
+}
+
+impl MinimapNpcPinKind {
+    pub const fn from_npc(npc_id: &str, role: NpcRole) -> Self {
+        if npc_id.len() == CHIEF_SJURPA_ID.len() && matches!(role, NpcRole::Chief) {
+            return Self::Chief;
+        }
+        match role {
+            NpcRole::Chief => Self::Chief,
+            NpcRole::Blacksmith | NpcRole::Potter | NpcRole::Merchant | NpcRole::Child => {
+                Self::CraftTrade
+            }
+            NpcRole::NobleElder | NpcRole::Beekeeper | NpcRole::Villager => Self::NobleRural,
+            NpcRole::Guard | NpcRole::RetinueWarrior | NpcRole::MountedWarrior => {
+                Self::GarrisonCavalry
+            }
+            NpcRole::FishermanPier | NpcRole::FishermanNet | NpcRole::FishermanBoat => {
+                Self::Waterfront
+            }
+        }
+    }
+
+    pub const fn accent_rgb(self) -> [u8; 3] {
+        match self {
+            Self::Chief => [245, 200, 66],            // #F5C842 Gold Crown
+            Self::CraftTrade => [244, 178, 92],       // Warm amber
+            Self::NobleRural => [164, 214, 146],      // Sage
+            Self::GarrisonCavalry => [176, 198, 224], // Steel
+            Self::Waterfront => [102, 210, 206],      // Teal
+        }
+    }
+}
+
+/// Active minimap NPC highlight state (pulsing ring + compact name tag for nearby/speaking NPC).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MinimapNpcHighlight {
+    pub u: f32,
+    pub v: f32,
+    pub is_chief: bool,
+    pub in_dialogue: bool,
+}
+
+/// Projects any NPC world position into clamped `[0.0, 1.0]` minimap UV coordinates.
+pub fn project_npc_to_minimap(point: MapPoint) -> (f32, f32) {
+    world_to_minimap_uv(point)
 }
 
 /// Projects a domain [`MapPoint`] into normalized `[0.0, 1.0]` north-up minimap coordinates
@@ -482,5 +539,43 @@ mod tests {
             "summit land pixel should be green/earth, got {land_px:?}"
         );
         assert_eq!(lake_px[3], 255);
+    }
+
+    #[test]
+    fn projects_chief_sjurpa_and_core_named_npcs_cleanly_inside_minimap_bounds() {
+        let sampler = load_sampler();
+        let npcs = crate::npcs::plan_npcs(&sampler);
+        let chief = npcs
+            .iter()
+            .find(|n| n.id == CHIEF_SJURPA_ID)
+            .expect("Chief Šjurpa must exist");
+        assert_eq!(
+            MinimapNpcPinKind::from_npc(chief.id, chief.role),
+            MinimapNpcPinKind::Chief
+        );
+        assert_eq!(MinimapNpcPinKind::Chief.accent_rgb(), [245, 200, 66]);
+
+        let mut core_count = 0usize;
+        for npc in &npcs {
+            if !crate::dialogue::is_core_named_npc(npc.id) {
+                continue;
+            }
+            core_count += 1;
+            let pt = match &npc.behavior {
+                crate::npcs::NpcBehavior::WorkLoop { station, .. }
+                | crate::npcs::NpcBehavior::IndoorWorkLoop { station, .. }
+                | crate::npcs::NpcBehavior::ElevatedWatch { station, .. } => *station,
+                crate::npcs::NpcBehavior::PatrolLoop { waypoints, .. }
+                | crate::npcs::NpcBehavior::ElevatedPatrol { waypoints, .. }
+                | crate::npcs::NpcBehavior::BoatLoop { waypoints, .. } => waypoints[0],
+            };
+            let (u, v) = project_npc_to_minimap(pt);
+            assert!(
+                (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v),
+                "core NPC {} projected outside [0,1]: ({u}, {v})",
+                npc.id
+            );
+        }
+        assert_eq!(core_count, 18);
     }
 }

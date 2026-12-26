@@ -25,6 +25,7 @@ pub struct AppConfig {
     pub height: u32,
     pub capture_with_hud: bool,
     pub language: Language,
+    pub open_dialogue_npc: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -37,6 +38,7 @@ impl Default for AppConfig {
             height: 720,
             capture_with_hud: false,
             language: Language::Pl,
+            open_dialogue_npc: None,
         }
     }
 }
@@ -76,6 +78,13 @@ where
             }
             "--with-hud" => {
                 config.capture_with_hud = true;
+            }
+            "--open-dialogue" => {
+                i += 1;
+                let value = items
+                    .get(i)
+                    .ok_or_else(|| "--open-dialogue requires an NPC ID".to_string())?;
+                config.open_dialogue_npc = Some(value.clone());
             }
             "--lang" => {
                 i += 1;
@@ -165,6 +174,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
                 Ok(vec![(smithy_closeup_preset(), output_path.clone())])
             } else if preset_id == "wsw-sun-sky" {
                 Ok(vec![(wsw_sun_sky_preset(), output_path.clone())])
+            } else if preset_id == "chief-sjurpa" {
+                Ok(vec![(chief_sjurpa_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -240,6 +251,19 @@ pub fn wsw_sun_sky_preset() -> CameraPreset {
         target_map: szurpily_domain::coordinates::MapPoint::new(48.7, 227.7),
         target_height_above_datum_m: 70.0,
         fov_degrees: 58.0,
+    }
+}
+
+pub fn chief_sjurpa_preset() -> CameraPreset {
+    CameraPreset {
+        id: "chief-sjurpa",
+        filename: "chief-sjurpa.png",
+        label: "Chief Šjurpa on Castle Hill Upper Citadel",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(26.0, 224.8),
+        eye_height_above_datum_m: 46.8,
+        target_map: szurpily_domain::coordinates::MapPoint::new(22.6, 228.2),
+        target_height_above_datum_m: 45.8,
+        fov_degrees: 50.0,
     }
 }
 

@@ -6,6 +6,7 @@ mod assets;
 mod camera;
 #[cfg(not(target_arch = "wasm32"))]
 mod cli;
+mod dialogue;
 mod foliage;
 mod grass_material;
 #[cfg(not(target_arch = "wasm32"))]
@@ -72,6 +73,7 @@ use crate::{
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
     camera::{WorldCollidersResource, explorer_camera_control, init_pointer_lock, sync_pointer_lock},
+    dialogue::{DialogueUiState, update_npc_dialogue_system},
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     hillfort::spawn_hillfort_and_bridge,
@@ -198,6 +200,7 @@ fn run_web_app() -> Result<(), String> {
     })
     .insert_resource(WorldCollidersResource(colliders))
     .insert_resource(VirtualControlsState::default())
+    .insert_resource(DialogueUiState::default())
     .insert_resource(ActiveLanguage(initial_lang))
     .insert_resource(InitialInteractivePreset(preset, false))
     .add_systems(
@@ -228,6 +231,7 @@ fn run_web_app() -> Result<(), String> {
             (
                 sync_hud_layout_system,
                 update_virtual_controls_system,
+                update_npc_dialogue_system,
                 sync_pointer_lock,
                 explorer_camera_control,
                 follow_camera_sky_dome_system,
@@ -306,6 +310,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             })
             .insert_resource(WorldCollidersResource(colliders))
             .insert_resource(VirtualControlsState::default())
+            .insert_resource(DialogueUiState::default())
             .insert_resource(ActiveLanguage(config.language))
             .insert_resource(InitialInteractivePreset(preset, start_free_fly))
             .add_systems(
@@ -336,6 +341,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     (
                         sync_hud_layout_system,
                         update_virtual_controls_system,
+                        update_npc_dialogue_system,
                         sync_pointer_lock,
                         explorer_camera_control,
                         toggle_borderless_fullscreen,
@@ -422,6 +428,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             if let Some(plans) = hud_plans {
                 app.insert_resource(plans)
                     .insert_resource(VirtualControlsState::default())
+                    .insert_resource(DialogueUiState {
+                        forced_open_npc_id: config.open_dialogue_npc.clone(),
+                        ..default()
+                    })
                     .insert_resource(ActiveLanguage(config.language))
                     .insert_resource(crate::hud::HudViewportSize {
                         width: config.width as f32,
@@ -432,6 +442,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         Update,
                         (
                             sync_hud_layout_system,
+                            update_npc_dialogue_system,
                             update_minimap_system,
                             update_pointer_crosshair,
                             update_explorer_hud,
