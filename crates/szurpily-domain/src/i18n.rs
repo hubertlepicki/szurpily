@@ -21,12 +21,61 @@ impl Language {
         }
     }
 
+    pub const fn html_lang(self) -> &'static str {
+        match self {
+            Self::Pl => "pl",
+            Self::En => "en",
+        }
+    }
+
     pub fn parse_code(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "pl" | "polish" | "polski" => Some(Self::Pl),
             "en" | "english" | "angielski" => Some(Self::En),
             _ => None,
         }
+    }
+
+    /// Maps a BCP-47 browser locale tag (e.g. `pl`, `pl-PL`, `en-US`, `de-DE`) to `Pl` if its
+    /// primary language subtag is Polish (`pl`), or `En` for all other locales.
+    pub fn from_browser_locale(locale: &str) -> Self {
+        let primary = locale
+            .trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if primary == "pl" {
+            Self::Pl
+        } else {
+            Self::En
+        }
+    }
+
+    /// Parses an optional `?lang=pl` / `?lang=en` URL query parameter override (matching JS `URLSearchParams.get("lang")`).
+    pub fn from_query_string(query: &str) -> Option<Self> {
+        let trimmed = query.trim().trim_start_matches('?');
+        for pair in trimmed.split('&') {
+            let Some((key, val)) = pair.split_once('=') else {
+                continue;
+            };
+            if key == "lang" {
+                let primary = val.trim().split(['-', '_']).next().unwrap_or("");
+                return match primary.to_ascii_lowercase().as_str() {
+                    "pl" => Some(Self::Pl),
+                    "en" => Some(Self::En),
+                    _ => None,
+                };
+            }
+        }
+        None
+    }
+
+    /// Resolves initial web language: explicit `?lang=` query parameter takes precedence over
+    /// primary `navigator.language`, defaulting to English when unknown or absent.
+    pub fn resolve_web(query: &str, primary_locale: Option<&str>) -> Self {
+        Self::from_query_string(query)
+            .unwrap_or_else(|| primary_locale.map(Self::from_browser_locale).unwrap_or(Self::En))
     }
 }
 
@@ -160,6 +209,7 @@ impl ZoneId {
 #[derive(Debug, Clone, Copy)]
 pub struct UiStrings {
     pub window_title: &'static str,
+    pub page_title: &'static str,
     pub app_title: &'static str,
     pub mode_label: &'static str,
     pub mode_walk: &'static str,
@@ -182,6 +232,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
     match lang {
         Language::Pl => UiStrings {
             window_title: "Szurpiły · 1270 r.",
+            page_title: "Edukacyjna rekonstrukcja osady Jaćwingów w Szurpiłach (ok. 1270 r.)",
             app_title: "SZURPIŁY · 1270 r.",
             mode_label: "Tryb",
             mode_walk: "Chód",
@@ -201,6 +252,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
         },
         Language::En => UiStrings {
             window_title: "Szurpiły · 1270 AD",
+            page_title: "Educational Reconstruction of the Yotvingian Settlement in Szurpiły (c. 1270 AD)",
             app_title: "SZURPIŁY · 1270 AD",
             mode_label: "Mode",
             mode_walk: "Ground Walk",
@@ -276,6 +328,7 @@ mod tests {
         for lang in [Language::Pl, Language::En] {
             let s = ui_strings(lang);
             assert!(!s.window_title.is_empty());
+            assert!(!s.page_title.is_empty());
             assert!(!s.app_title.is_empty());
             assert!(!s.mode_label.is_empty());
             assert!(!s.mode_walk.is_empty());
@@ -298,5 +351,38 @@ mod tests {
         assert_eq!(ui_strings(Language::En).btn_jump, "Jump");
         assert_eq!(ui_strings(Language::Pl).mode_walk, "Chód");
         assert_eq!(ui_strings(Language::En).mode_walk, "Ground Walk");
+    }
+
+    #[test]
+    fn resolves_browser_locales_and_query_overrides_accurately() {
+        // Polish locales -> PL
+        assert_eq!(Language::from_browser_locale("pl"), Language::Pl);
+        assert_eq!(Language::from_browser_locale("PL"), Language::Pl);
+        assert_eq!(Language::from_browser_locale("pl-PL"), Language::Pl);
+        assert_eq!(Language::from_browser_locale("pl_PL"), Language::Pl);
+        assert_eq!(Language::from_browser_locale("  PL-pl "), Language::Pl);
+
+        // Non-Polish, empty, or lookalike prefixes -> EN
+        assert_eq!(Language::from_browser_locale("en"), Language::En);
+        assert_eq!(Language::from_browser_locale("en-US"), Language::En);
+        assert_eq!(Language::from_browser_locale("de-DE"), Language::En);
+        assert_eq!(Language::from_browser_locale("pluto"), Language::En);
+        assert_eq!(Language::from_browser_locale(""), Language::En);
+
+        // Query string overrides
+        assert_eq!(Language::from_query_string("?lang=pl"), Some(Language::Pl));
+        assert_eq!(Language::from_query_string("?foo=1&lang=pl-PL&bar=2"), Some(Language::Pl));
+        assert_eq!(Language::from_query_string("?lang=EN"), Some(Language::En));
+        assert_eq!(Language::from_query_string("?lang=en-GB"), Some(Language::En));
+        assert_eq!(Language::from_query_string("?lang=de"), None);
+        assert_eq!(Language::from_query_string("?language=pl"), None);
+        assert_eq!(Language::from_query_string(""), None);
+
+        // Combined web resolver: query override wins, else primary browser locale, else EN
+        assert_eq!(Language::resolve_web("?lang=en", Some("pl-PL")), Language::En);
+        assert_eq!(Language::resolve_web("?lang=pl", Some("en-US")), Language::Pl);
+        assert_eq!(Language::resolve_web("", Some("pl-PL")), Language::Pl);
+        assert_eq!(Language::resolve_web("", Some("en-US")), Language::En);
+        assert_eq!(Language::resolve_web("", None), Language::En);
     }
 }
