@@ -34,6 +34,7 @@ struct SpeciesTemplates {
 pub fn spawn_baltic_foliage(
     mut commands: Commands,
     terrain: Res<TerrainResource>,
+    sightseeing: Res<crate::boards::BoardSites>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut standard_materials: ResMut<Assets<StandardMaterial>>,
@@ -108,6 +109,11 @@ pub fn spawn_baltic_foliage(
     let mut canopy_chunks: HashMap<(i32, i32, usize), MeshBuilder> = HashMap::new();
 
     for tree in generate_baltic_forest(sampler) {
+        if sightseeing.0.iter().any(|site| {
+            tree.point.distance_to(site.point) < 2.2 || tree.point.distance_to(site.toward) < 1.5
+        }) {
+            continue;
+        }
         let Some((s_idx, (_, tmpl))) = bank
             .iter()
             .enumerate()

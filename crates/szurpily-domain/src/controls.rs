@@ -115,14 +115,12 @@ pub enum TouchBinding {
     Descend,
     ToggleFly,
     ToggleLanguage,
-    ToggleAreaInfo,
     ToggleMinimap,
     Interact,
     DialogueQuestChoice,
     DialogueChoice1,
     DialogueChoice2,
     DialogueClose,
-    ToggleQuestTracker,
 }
 
 impl TouchBinding {
@@ -286,22 +284,17 @@ impl HudRect {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResponsiveHudLayout {
     pub compact: bool,
-    pub legend_visible: bool,
-    pub lore_starts_collapsed: bool,
     pub minimap_starts_collapsed: bool,
     pub margin: f32,
     pub minimap_side_px: f32,
-    pub dpad_button_px: f32,
-    pub dpad_gap_px: f32,
     pub action_width_px: f32,
     pub action_height_px: f32,
     pub action_gap_px: f32,
-    pub info: HudRect,
-    pub lore_header: HudRect,
-    pub lore_body_expanded: HudRect,
     pub minimap_collapsed: HudRect,
     pub minimap_expanded: HudRect,
-    pub dpad: HudRect,
+    pub joystick: HudRect,
+    pub quest: HudRect,
+    pub language: HudRect,
     pub actions_walk: HudRect,
     pub actions_fly: HudRect,
 }
@@ -323,15 +316,13 @@ pub fn compute_hud_layout(viewport_w: f32, viewport_h: f32) -> ResponsiveHudLayo
     let h = viewport_h.max(1.0);
     let compact = is_compact_viewport(w, h);
     let margin = if compact { 8.0 } else { 16.0 };
-    let col_gap = if compact { 6.0 } else { 8.0 };
-    let dpad_button_px = if !compact {
-        48.0
+    let joystick_size = if !compact {
+        115.0
     } else if h < 400.0 {
-        34.0
+        82.0
     } else {
-        40.0
+        96.0
     };
-    let dpad_gap_px = if compact { 4.0 } else { 6.0 };
     let action_height_px = if !compact {
         44.0
     } else if h < 400.0 {
@@ -351,25 +342,31 @@ pub fn compute_hud_layout(viewport_w: f32, viewport_h: f32) -> ResponsiveHudLayo
     let pad = if compact { 6.0 } else { 8.0 };
     let header_h = if compact { 22.0 } else { 26.0 };
     let map_gap = if compact { 4.0 } else { 6.0 };
-    let header_inner = if compact {
-        minimap_side_px.max(200.0)
-    } else {
-        minimap_side_px
-    };
-    let minimap_w = header_inner + pad * 2.0;
+    let minimap_w = minimap_side_px + pad * 2.0;
     let minimap_expanded_h = pad + header_h + map_gap + minimap_side_px + pad;
     let minimap_collapsed_h = pad + header_h + pad;
     let minimap_left = w - margin - minimap_w;
-    let max_info_w = if compact { 360.0 } else { 485.0 };
-    let info_w = (w - margin * 3.0 - minimap_w).clamp(140.0, max_info_w);
-    let info_h = if compact { 48.0 } else { 74.0 };
-    let lore_header_h = if compact { 26.0 } else { 32.0 };
-    let dpad_span = dpad_button_px * 3.0 + dpad_gap_px * 2.0;
-    let dpad = HudRect {
+    let language = HudRect {
+        left: w - margin - 76.0,
+        top: margin,
+        width: 76.0,
+        height: 38.0,
+    };
+    let joystick = HudRect {
         left: margin,
-        top: h - margin - dpad_span,
-        width: dpad_span,
-        height: dpad_span,
+        top: h - margin - joystick_size,
+        width: joystick_size,
+        height: joystick_size,
+    };
+    let quest = HudRect {
+        left: margin,
+        top: margin,
+        width: if compact {
+            (minimap_left - margin * 2.0).clamp(110.0, if h < 450.0 { 218.0 } else { 310.0 })
+        } else {
+            310.0
+        },
+        height: (joystick.top - margin * 2.0).max(0.0),
     };
     let fly_h = action_height_px * 3.0 + action_gap_px * 2.0;
     let walk_h = action_height_px * 2.0 + action_gap_px;
@@ -386,58 +383,29 @@ pub fn compute_hud_layout(viewport_w: f32, viewport_h: f32) -> ResponsiveHudLayo
         width: action_width_px,
         height: walk_h,
     };
-    let info = HudRect {
-        left: margin,
-        top: margin,
-        width: info_w,
-        height: info_h,
-    };
-    let lore_header = HudRect {
-        left: margin,
-        top: info.bottom() + col_gap,
-        width: info_w,
-        height: lore_header_h,
-    };
-    let body_top = lore_header.bottom() + col_gap;
-    let body_avail = (dpad.top - 8.0 - body_top).max(0.0);
-    let lore_body_h = if compact {
-        body_avail.min(64.0)
-    } else {
-        body_avail.min(120.0)
-    };
     ResponsiveHudLayout {
         compact,
-        legend_visible: !compact,
-        lore_starts_collapsed: compact,
         minimap_starts_collapsed: compact,
         margin,
         minimap_side_px,
-        dpad_button_px,
-        dpad_gap_px,
         action_width_px,
         action_height_px,
         action_gap_px,
-        info,
-        lore_header,
-        lore_body_expanded: HudRect {
-            left: margin,
-            top: body_top,
-            width: info_w,
-            height: lore_body_h,
-        },
+        language,
+        quest,
         minimap_collapsed: HudRect {
             left: minimap_left,
-            top: margin,
+            top: language.bottom() + 6.0,
             width: minimap_w,
             height: minimap_collapsed_h,
         },
         minimap_expanded: HudRect {
             left: minimap_left,
-            top: margin,
+            top: language.bottom() + 6.0,
             width: minimap_w,
             height: minimap_expanded_h,
         },
-        dpad,
+        joystick,
         actions_walk,
         actions_fly,
     }
@@ -448,29 +416,18 @@ pub fn hud_layout_is_clear(
     layout: &ResponsiveHudLayout,
     viewport_w: f32,
     viewport_h: f32,
-    lore_expanded: bool,
     minimap_expanded: bool,
     free_fly: bool,
 ) -> bool {
     let regions = [
-        layout.info,
-        layout.lore_header,
-        if lore_expanded {
-            layout.lore_body_expanded
-        } else {
-            HudRect {
-                left: 0.0,
-                top: 0.0,
-                width: 0.0,
-                height: 0.0,
-            }
-        },
+        layout.quest,
+        layout.language,
         if minimap_expanded {
             layout.minimap_expanded
         } else {
             layout.minimap_collapsed
         },
-        layout.dpad,
+        layout.joystick,
         if free_fly {
             layout.actions_fly
         } else {
@@ -530,8 +487,7 @@ pub struct PointerLockStep {
 pub fn step_pointer_lock(mut state: PointerLockState, input: PointerLockInput) -> PointerLockStep {
     let mut request_lock = false;
     let mut request_unlock = false;
-    let release =
-        input.esc || !input.focused || input.modal_or_dialogue || input.release_requested;
+    let release = input.esc || !input.focused || input.modal_or_dialogue || input.release_requested;
     if release {
         if state.engaged {
             request_unlock = true;
@@ -833,6 +789,8 @@ mod tests {
     fn compact_and_desktop_layouts_do_not_overlap_when_minimap_and_fly_are_open() {
         let sizes = [
             (1280.0, 720.0),
+            (320.0, 568.0),
+            (390.0, 620.0),
             (667.0, 375.0),
             (844.0, 390.0),
             (915.0, 412.0),
@@ -841,8 +799,6 @@ mod tests {
             let layout = compute_hud_layout(w, h);
             let compact = is_compact_viewport(w, h);
             assert_eq!(layout.compact, compact);
-            assert_eq!(layout.legend_visible, !compact);
-            assert_eq!(layout.lore_starts_collapsed, compact);
             assert_eq!(layout.minimap_starts_collapsed, compact);
             if compact {
                 assert!(
@@ -855,14 +811,12 @@ mod tests {
             assert!(show_up && show_down);
             let (walk_up, walk_down) = show_fly_vertical_buttons(false);
             assert!(!walk_up && !walk_down);
-            for lore in [false, true] {
-                for map in [false, true] {
-                    for fly in [false, true] {
-                        assert!(
-                            hud_layout_is_clear(&layout, w, h, lore, map, fly),
-                            "overlap at {w}x{h} lore={lore} map={map} fly={fly}"
-                        );
-                    }
+            for map in [false, true] {
+                for fly in [false, true] {
+                    assert!(
+                        hud_layout_is_clear(&layout, w, h, map, fly),
+                        "overlap at {w}x{h} map={map} fly={fly}"
+                    );
                 }
             }
         }
@@ -917,7 +871,10 @@ mod tests {
         );
         assert!(engaged.captured_look);
         let mut state = engaged.state;
-        assert_eq!(take_pointer_look_delta(&mut state, 0.0, 0.0), Some((0.0, 0.0)));
+        assert_eq!(
+            take_pointer_look_delta(&mut state, 0.0, 0.0),
+            Some((0.0, 0.0))
+        );
         assert!(state.discard_next_delta);
         assert_eq!(
             take_pointer_look_delta(&mut state, 12.0, -5.0),
@@ -1050,7 +1007,10 @@ mod tests {
                 ..focused_mouse()
             },
         );
-        assert!(!lock_step.request_lock, "fast HUD click must not leak into pointer lock");
+        assert!(
+            !lock_step.request_lock,
+            "fast HUD click must not leak into pointer lock"
+        );
         own.release(POINTER_MOUSE_ID);
         assert!(own.is_empty());
 

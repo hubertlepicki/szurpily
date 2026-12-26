@@ -222,7 +222,7 @@ pub fn spawn_dialogue_ui(
             Text::new(""),
             TextFont {
                 font: font.clone().into(),
-                font_size: FontSize::Px(if compact { 11.5 } else { 13.0 }),
+                font_size: FontSize::Px(if compact { 13.0 } else { 15.0 }),
                 ..default()
             },
             TextColor(Color::srgb(0.94, 0.92, 0.87)),
@@ -253,7 +253,7 @@ pub fn spawn_dialogue_ui(
                 Text::new(""),
                 TextFont {
                     font: font.clone().into(),
-                    font_size: FontSize::Px(if compact { 10.5 } else { 12.0 }),
+                    font_size: FontSize::Px(if compact { 12.0 } else { 13.0 }),
                     ..default()
                 },
                 TextColor(Color::srgb(1.0, 0.90, 0.44)),
@@ -287,7 +287,7 @@ pub fn spawn_dialogue_ui(
                     Text::new(""),
                     TextFont {
                         font: font.clone().into(),
-                        font_size: FontSize::Px(if compact { 10.5 } else { 12.0 }),
+                        font_size: FontSize::Px(if compact { 12.0 } else { 13.0 }),
                         ..default()
                     },
                     TextColor(Color::srgb(0.95, 0.89, 0.72)),
@@ -338,6 +338,7 @@ pub fn spawn_dialogue_ui(
 
 #[derive(SystemParam)]
 pub struct DialogueInputs<'w> {
+    board: Option<Res<'w, crate::boards::BoardReader>>,
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     virtual_controls: Option<Res<'w, VirtualControlsState>>,
     colliders: Option<Res<'w, WorldCollidersResource>>,
@@ -523,6 +524,7 @@ pub fn update_npc_dialogue_system(
         szurpily_domain::coordinates::WorldPoint::new(cam_pos.x, cam_pos.y, cam_pos.z),
     );
     let was_open = inputs.state.is_open();
+    let reading_board = inputs.board.as_ref().is_some_and(|board| board.is_open());
 
     // Optional deterministic headless QA open hook (`--open-dialogue <npc-id>`)
     if inputs.state.active.is_none()
@@ -646,7 +648,7 @@ pub fn update_npc_dialogue_system(
         .as_ref()
         .is_some_and(|q| q.pickup_consumed_interact_this_frame);
     let interact_triggered =
-        !pickup_consumed && !toggling_fly && ((!cam_ctrl.free_fly && e_pressed) || v_interact);
+        !reading_board && !pickup_consumed && !toggling_fly && ((!cam_ctrl.free_fly && e_pressed) || v_interact);
 
     // 3. Advance active dialogue state machine
     let forced_open = inputs.state.forced_open_npc_id.is_some();
@@ -753,7 +755,7 @@ pub fn update_npc_dialogue_system(
 
     let nearby_pickup = inputs.quest.as_ref().and_then(|q| q.nearby_pickup);
     let show_prompt =
-        !hud_hidden && !dialogue_open && (nearby_pickup.is_some() || inputs.state.nearby_npc.is_some());
+        !hud_hidden && !reading_board && !dialogue_open && (nearby_pickup.is_some() || inputs.state.nearby_npc.is_some());
     if let Ok(mut prompt_node) = ui.prompt_root.single_mut() {
         let desired = if show_prompt {
             Display::Flex

@@ -190,6 +190,7 @@ pub fn spawn_web_camera_components(
 
 #[derive(SystemParam)]
 pub struct ExplorerInputParams<'w> {
+    board: Option<Res<'w, crate::boards::BoardReader>>,
     keys: Res<'w, ButtonInput<KeyCode>>,
     mouse_buttons: Res<'w, ButtonInput<MouseButton>>,
     mouse_motion: Res<'w, AccumulatedMouseMotion>,
@@ -373,6 +374,10 @@ pub fn explorer_camera_control(
     let Ok((mut transform, mut projection, mut controller)) = cameras.single_mut() else {
         return;
     };
+    if inputs.board.as_ref().is_some_and(|board| board.is_open()) {
+        controller.look_touch_id = None;
+        return;
+    }
     let dt = time.delta_secs().min(0.05);
 
     let input = build_explorer_input(
@@ -394,10 +399,10 @@ pub fn explorer_camera_control(
             f_just_pressed: keys.just_pressed(KeyCode::KeyF),
         },
         &VirtualAxes {
-            forward: virtual_controls.forward,
-            backward: virtual_controls.backward,
-            strafe_left: virtual_controls.strafe_left,
-            strafe_right: virtual_controls.strafe_right,
+            forward: false,
+            backward: false,
+            strafe_left: false,
+            strafe_right: false,
             ascend: virtual_controls.jump_held || virtual_controls.ascend_held,
             descend: virtual_controls.descend_held,
             jump_just_pressed: virtual_controls.jump_just_pressed,
@@ -554,7 +559,14 @@ pub fn explorer_camera_control(
     };
     let right = Vec3::new(transform.right().x, 0.0, transform.right().z).normalize_or_zero();
 
-    let mut movement = forward * steering.forward_axis + right * steering.strafe_axis;
+    let keyboard = Vec2::new(steering.strafe_axis, -steering.forward_axis);
+    let using_joystick = virtual_controls.joystick != Vec2::ZERO;
+    let planar = if using_joystick {
+        (keyboard + virtual_controls.joystick).clamp_length_max(1.0)
+    } else {
+        keyboard
+    };
+    let mut movement = right * planar.x - forward * planar.y;
     if controller.free_fly && !input.toggle_fly_just_pressed {
         movement += Vec3::Y * steering.vertical_axis;
     }
@@ -578,7 +590,12 @@ pub fn explorer_camera_control(
             } else {
                 1.0
             };
-        let delta_vec = movement.normalize() * speed * dt;
+        let direction = if using_joystick {
+            movement.clamp_length_max(1.0)
+        } else {
+            movement.normalize()
+        };
+        let delta_vec = direction * speed * dt;
         if controller.free_fly {
             let old = WorldPoint::new(
                 transform.translation.x,

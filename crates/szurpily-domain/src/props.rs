@@ -713,11 +713,11 @@ mod tests {
         );
         assert_eq!(
             zone_name_at(&sampler, marks.targowisko_market),
-            "Market Square & Craft Quarter"
+            "Market Square"
         );
         assert_eq!(
             zone_id_at(&sampler, marks.targowisko_market).title(Language::Pl),
-            "Targowisko i dzielnica rzemieślnicza"
+            "Targowisko"
         );
         assert_eq!(
             zone_name_at(&sampler, MapPoint::new(-292.0, 482.0)),

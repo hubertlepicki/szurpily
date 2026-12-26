@@ -121,32 +121,32 @@ impl ZoneId {
     /// Localized title using authentic Polish toponyms in PL and natural English translations in EN.
     pub const fn title(self, lang: Language) -> &'static str {
         match (self, lang) {
-            (Self::UpperCitadel, Language::Pl) => "Góra Zamkowa — Majdan (gród górny)",
-            (Self::UpperCitadel, Language::En) => "Castle Hill — Upper Citadel",
+            (Self::UpperCitadel, Language::Pl) => "Szczyt Góry Zamkowej",
+            (Self::UpperCitadel, Language::En) => "Top of Castle Hill",
 
-            (Self::LowerBailey, Language::Pl) => "Góra Zamkowa — Podzamcze i wały dolne",
-            (Self::LowerBailey, Language::En) => "Castle Hill — Lower Bailey & Ramparts",
+            (Self::LowerBailey, Language::Pl) => "Dolne wały grodu",
+            (Self::LowerBailey, Language::En) => "Lower walls",
 
             (Self::DefensiveCanalBridge, Language::Pl) => "Przekop i most dębowy",
-            (Self::DefensiveCanalBridge, Language::En) => "Defensive Canal & Oak Trestle Bridge",
+            (Self::DefensiveCanalBridge, Language::En) => "Canal and oak bridge",
 
-            (Self::MarketCraftQuarter, Language::Pl) => "Targowisko i dzielnica rzemieślnicza",
-            (Self::MarketCraftQuarter, Language::En) => "Market Square & Craft Quarter",
+            (Self::MarketCraftQuarter, Language::Pl) => "Targowisko",
+            (Self::MarketCraftQuarter, Language::En) => "Market Square",
 
             (Self::NobleEstate, Language::Pl) => "Zagroda możnego",
-            (Self::NobleEstate, Language::En) => "Nobleman's Estate",
+            (Self::NobleEstate, Language::En) => "Noble Estate",
 
             (Self::LowerSettlement, Language::Pl) => "Podgrodzie",
             (Self::LowerSettlement, Language::En) => "Lower Settlement",
 
-            (Self::EasternPondSettlement, Language::Pl) => "Osada wschodnia (stan. 3b)",
-            (Self::EasternPondSettlement, Language::En) => "Eastern Pond Settlement (Site 3b)",
+            (Self::EasternPondSettlement, Language::Pl) => "Osada nad stawem",
+            (Self::EasternPondSettlement, Language::En) => "Pond village",
 
-            (Self::EasternFrontierRampart, Language::Pl) => "Wał wschodni — Czajewszczyzna (stan. 12)",
-            (Self::EasternFrontierRampart, Language::En) => "Eastern Frontier Rampart (Site 12)",
+            (Self::EasternFrontierRampart, Language::Pl) => "Wał wschodni",
+            (Self::EasternFrontierRampart, Language::En) => "Eastern bank",
 
-            (Self::MosiezyskoCremationGround, Language::Pl) => "Cmentarzysko ciałopalne Mosiężysko (stan. 8a)",
-            (Self::MosiezyskoCremationGround, Language::En) => "Mosiężysko Cremation Ground (Site 8a)",
+            (Self::MosiezyskoCremationGround, Language::Pl) => "Cmentarzysko Mosiężysko",
+            (Self::MosiezyskoCremationGround, Language::En) => "Mosiężysko cemetery",
 
             (Self::PustelniaPeninsula, Language::Pl) => "Półwysep Pustelnia",
             (Self::PustelniaPeninsula, Language::En) => "Pustelnia Peninsula",
@@ -163,8 +163,8 @@ impl ZoneId {
             (Self::LakeTchliczysko, Language::Pl) => "Jezioro Tchliczysko",
             (Self::LakeTchliczysko, Language::En) => "Lake Tchliczysko",
 
-            (Self::WoodlandFarmland, Language::Pl) => "Puszcza jaćwieska i pola uprawne",
-            (Self::WoodlandFarmland, Language::En) => "Yotvingian Woodland & Farmland",
+            (Self::WoodlandFarmland, Language::Pl) => "Las i pola",
+            (Self::WoodlandFarmland, Language::En) => "Woodland and fields",
         }
     }
 
@@ -210,12 +210,6 @@ impl ZoneId {
 pub struct UiStrings {
     pub window_title: &'static str,
     pub page_title: &'static str,
-    pub app_title: &'static str,
-    pub mode_label: &'static str,
-    pub mode_walk: &'static str,
-    pub mode_water: &'static str,
-    pub mode_fly: &'static str,
-    pub controls_legend: &'static str,
     pub btn_jump: &'static str,
     pub btn_ascend: &'static str,
     pub btn_descend: &'static str,
@@ -223,8 +217,6 @@ pub struct UiStrings {
     pub btn_walk: &'static str,
     pub lang_badge: &'static str,
     pub north_letter: &'static str,
-    pub info_toggle_hide: &'static str,
-    pub info_toggle_show: &'static str,
     pub map_title: &'static str,
     pub map_toggle_hide: &'static str,
     pub map_toggle_show: &'static str,
@@ -235,8 +227,6 @@ pub struct UiStrings {
     pub dialogue_close: &'static str,
     pub chief_badge: &'static str,
     pub quest_title: &'static str,
-    pub quest_toggle_hide: &'static str,
-    pub quest_toggle_show: &'static str,
     pub companion_badge: &'static str,
 }
 
@@ -244,45 +234,29 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
     match lang {
         Language::Pl => UiStrings {
             window_title: "Szurpiły · 1270 r.",
-            page_title: "Edukacyjna rekonstrukcja osady Jaćwingów w Szurpiłach (ok. 1270 r.)",
-            app_title: "SZURPIŁY · 1270 r.",
-            mode_label: "Tryb",
-            mode_walk: "Chód",
-            mode_water: "Pływanie",
-            mode_fly: "Swobodny lot",
-            controls_legend: "Kliknij widok: mysz · Esc zwalnia · W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · E rozmowa/podnieś · F lot · M mapa · I opis · J misja · L język · H HUD",
+            page_title: "Szurpiły w 1270 roku",
             btn_jump: "Skok",
             btn_ascend: "W górę",
             btn_descend: "W dół",
             btn_fly: "Lot",
-            btn_walk: "Chód",
+            btn_walk: "Idź",
             lang_badge: "PL | EN",
             north_letter: "N",
-            info_toggle_hide: "Ukryj [I]",
-            info_toggle_show: "Opis [I]",
-            map_title: "MAPA · 1270",
+            map_title: "Mapa",
             map_toggle_hide: "Ukryj [M]",
             map_toggle_show: "Mapa [M]",
             talk_prompt_prefix: "[E] Porozmawiaj z:",
             pickup_prompt_prefix: "[E] Podnieś:",
             btn_talk: "Rozmawiaj",
             btn_pickup: "Podnieś",
-            dialogue_close: "Do zobaczenia [Esc / E]",
-            chief_badge: "KUNIGAS · WÓDZ SZURPIŁ",
-            quest_title: "MISJA · MIECZ KUNIGASA ŠJURPY",
-            quest_toggle_hide: "Ukryj [J]",
-            quest_toggle_show: "Misja [J]",
-            companion_badge: "ZŁOTA ZAPINKA · DRUŻYNNIK SZURPIŁ (+25% SZYBKOŚCI)",
+            dialogue_close: "Zamknij [Esc]",
+            chief_badge: "Wódz Szurpił",
+            quest_title: "Miecz Szjurpy",
+            companion_badge: "Złota zapinka · 25% szybciej",
         },
         Language::En => UiStrings {
             window_title: "Szurpiły · 1270 AD",
-            page_title: "Educational Reconstruction of the Yotvingian Settlement in Szurpiły (c. 1270 AD)",
-            app_title: "SZURPIŁY · 1270 AD",
-            mode_label: "Mode",
-            mode_walk: "Ground Walk",
-            mode_water: "Floating on Water",
-            mode_fly: "Free-Fly",
-            controls_legend: "Click view for mouse look · Esc releases · W/S move · A/D strafe · Arrows turn · Space jump · E talk/pick up · F fly · M map · I info · J quest · L lang · H HUD",
+            page_title: "Szurpiły in 1270",
             btn_jump: "Jump",
             btn_ascend: "Up",
             btn_descend: "Down",
@@ -290,21 +264,17 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             btn_walk: "Walk",
             lang_badge: "EN | PL",
             north_letter: "N",
-            info_toggle_hide: "Hide [I]",
-            info_toggle_show: "Info [I]",
-            map_title: "MAP · 1270",
+            map_title: "Map",
             map_toggle_hide: "Hide [M]",
             map_toggle_show: "Map [M]",
             talk_prompt_prefix: "[E] Talk to:",
             pickup_prompt_prefix: "[E] Pick up:",
             btn_talk: "Talk",
             btn_pickup: "Pick up",
-            dialogue_close: "Farewell [Esc / E]",
-            chief_badge: "KUNIGAS · CHIEF OF SZURPIŁY",
-            quest_title: "QUEST · THE SWORD OF KUNIGAS ŠJURPA",
-            quest_toggle_hide: "Hide [J]",
-            quest_toggle_show: "Quest [J]",
-            companion_badge: "GOLD BROOCH · SWORN COMPANION OF SZURPIŁY (+25% SPEED)",
+            dialogue_close: "Close [Esc]",
+            chief_badge: "Chief of Szurpiły",
+            quest_title: "Sjurpa’s Sword",
+            companion_badge: "Gold brooch · 25% faster",
         },
     }
 }
@@ -365,12 +335,6 @@ mod tests {
             let s = ui_strings(lang);
             assert!(!s.window_title.is_empty());
             assert!(!s.page_title.is_empty());
-            assert!(!s.app_title.is_empty());
-            assert!(!s.mode_label.is_empty());
-            assert!(!s.mode_walk.is_empty());
-            assert!(!s.mode_water.is_empty());
-            assert!(!s.mode_fly.is_empty());
-            assert!(!s.controls_legend.is_empty());
             assert!(!s.btn_jump.is_empty());
             assert!(!s.btn_ascend.is_empty());
             assert!(!s.btn_descend.is_empty());
@@ -378,25 +342,16 @@ mod tests {
             assert!(!s.btn_walk.is_empty());
             assert!(!s.lang_badge.is_empty());
             assert!(!s.north_letter.is_empty());
-            assert!(!s.info_toggle_hide.is_empty());
-            assert!(!s.info_toggle_show.is_empty());
             assert!(!s.map_title.is_empty());
             assert!(!s.map_toggle_hide.is_empty());
             assert!(!s.map_toggle_show.is_empty());
         }
-        assert!(ui_strings(Language::Pl).controls_legend.contains("Spacja skok"));
-        assert!(ui_strings(Language::Pl).controls_legend.contains("A/D bokiem"));
-        assert!(ui_strings(Language::En).controls_legend.contains("A/D strafe"));
-        assert!(ui_strings(Language::En).controls_legend.contains("Esc releases"));
-        assert!(ui_strings(Language::Pl).controls_legend.contains("Esc zwalnia"));
         assert_eq!(ui_strings(Language::Pl).btn_jump, "Skok");
         assert_eq!(ui_strings(Language::En).btn_jump, "Jump");
         assert_eq!(ui_strings(Language::Pl).btn_ascend, "W górę");
         assert_eq!(ui_strings(Language::En).btn_ascend, "Up");
         assert_eq!(ui_strings(Language::Pl).btn_descend, "W dół");
         assert_eq!(ui_strings(Language::En).btn_descend, "Down");
-        assert_eq!(ui_strings(Language::Pl).mode_walk, "Chód");
-        assert_eq!(ui_strings(Language::En).mode_walk, "Ground Walk");
     }
 
     #[test]

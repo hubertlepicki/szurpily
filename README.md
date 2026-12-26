@@ -61,11 +61,11 @@ cargo run --release -p szurpily-app -- --lang en --preset targowisko-market
 | Click the 3D view | Capture the mouse for FPS look. `Esc` releases the cursor |
 | Left/Right mouse drag / Touch drag | Look around while the cursor is free |
 | `F11` | Toggle borderless fullscreen on desktop |
-| On-screen D-pad & `Jump` / `Fly` buttons | Mobile/tablet touch steering & actions |
+| Drag the on-screen joystick or tap the `Jump` / `Fly` buttons | Mobile/tablet touch steering & actions |
 | `F` | Toggle **Ground Walk** / **Free-Fly** |
 | `E` / `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
 | `M` | Collapse / expand top-right historical minimap |
-| `I` | Collapse / expand source-verified historical area description |
+| `E` / Read board / click a nearby board | Read a sightseeing board. Use `Esc` or Close to leave |
 | `L` (or HUD `PL \| EN` button) | Switch interface language between Polish and English |
 | `1`–`9`, `0` | Jump to the 10 canonical historical viewpoints |
 | `H` | Toggle full HUD overlay |

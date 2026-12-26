@@ -202,7 +202,7 @@ pub fn spawn_minimap_panel(
             .spawn((
                 MinimapLayoutSlot::Header,
                 Node {
-                    width: Val::Px(if layout.compact { side.max(200.0) } else { side }),
+                    width: Val::Px(side),
                     flex_direction: FlexDirection::Row,
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,

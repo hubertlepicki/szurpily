@@ -66,7 +66,7 @@ pub fn is_core_named_npc(npc_id: &str) -> bool {
 /// `"Tautmantas (South Wall Sentry)"` -> `Some("Tautmantas")`), returning `None` for generic ambient roles.
 pub fn personal_first_name(npc_id: &str, display_name: &str) -> Option<&'static str> {
     match npc_id {
-        CHIEF_SJURPA_ID => Some("Šjurpa"),
+        CHIEF_SJURPA_ID => Some("Sjurpa"),
         "gintaras-blacksmith" => Some("Gintaras"),
         "child-chore-smithy-helper" => Some("Kęstis"),
         "tautvydas-fur-trader" => Some("Tautvydas"),
@@ -165,8 +165,8 @@ pub fn write_localized_short_name(
 ) {
     out.clear();
     match (npc_id, lang) {
-        (CHIEF_SJURPA_ID, Language::Pl) => out.push_str("Kunigas Šjurpa"),
-        (CHIEF_SJURPA_ID, Language::En) => out.push_str("Chief Šjurpa"),
+        (CHIEF_SJURPA_ID, Language::Pl) => out.push_str("Kunigas Szjurpa"),
+        (CHIEF_SJURPA_ID, Language::En) => out.push_str("Kunigas Sjurpa"),
         ("danylo-ruthenian-merchant", Language::Pl) => out.push_str("Danyło"),
         ("danylo-ruthenian-merchant", Language::En) => out.push_str("Danylo"),
         _ => {
@@ -262,12 +262,12 @@ pub fn resolve_dialogue(npc_id: &str, role: NpcRole, topic_id: &str) -> Dialogue
 
 const CORE_SJURPA: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new(
-        "Kunigas Šjurpa — Wódz Szurpił",
-        "Chief Šjurpa — Kunigas of Szurpiły",
+        "Kunigas Szjurpa",
+        "Kunigas Sjurpa",
     ),
     greeting: LocalizedText::new(
-        "Witaj na szczycie! Wszyscy się spierają, czy Szurpiły to gród Šjurpy, czy straszny gród od słowa šiurpus. Oba opisy świetnie oddają mój humor przed śniadaniem.",
-        "Welcome to the summit! Folk argue whether Szurpiły means Šjurpa's hillfort or the fearsome fortress from šiurpus. Honestly, both describe my mood before breakfast.",
+        "Witaj na szczycie! Niektórzy mówią, że Szurpiły to gród Szjurpy. Inni łączą tę nazwę ze słowem šiurpus, czyli straszny.",
+        "Welcome to the top! Some say Szurpiły means Sjurpa's hillfort. Others connect the name to šiurpus, meaning scary.",
     ),
     choices: [
         DialogueChoice {
@@ -276,8 +276,8 @@ const CORE_SJURPA: DialogueScript = DialogueScript {
                 "Kunigas? Does that mean you're a priest?",
             ),
             reply: LocalizedText::new(
-                "Kapłanem?! Haha, zapytaj o to za pięćset lat na Litwie! Dziś kunigas znaczy wódz i pan włości — to samo stare słowo co książę. Modlić się potrafię, ale lepiej wychodzi mi pilnowanie spichlerzy i wałów.",
-                "A priest?! Ask me again in five hundred years! In 1270, kunigas means chief and warlord — the same root as king. I respect the sacred groves, sure, but mostly I command the retinue and guard the granaries.",
+                "U nas kunigas to wódz. Prowadzę wojowników i pilnuję zapasów zboża.",
+                "Here, kunigas means chief. I lead the warriors and guard our grain.",
             ),
         },
         DialogueChoice {
@@ -286,8 +286,8 @@ const CORE_SJURPA: DialogueScript = DialogueScript {
                 "Impressive walls — why dig a whole canal between two lakes?",
             ),
             reply: LocalizedText::new(
-                "Jeśli masz dwa jeziora i górę, to aż prosi się połączyć wodę rowem i zrobić wyspę. Goście wchodzą grzecznie jednym mostem, a jak przyjdzie rok 1273, może sam pojadę na Wołyń układać pokój — ktoś musi dać kronikarzom robotę!",
-                "When nature hands you a hilltop and two lakes, you connect the water and turn your castle into an island! Visitors cross one bridge on my terms — and if we keep this up, even the Volhynian chroniclers will have to write my name down by 1273.",
+                "Połączyliśmy jeziora kanałem. Od południa do grodu prowadzi teraz tylko most!",
+                "We joined the lakes with a channel. Now the only way in from the south is across our bridge!",
             ),
         },
     ],
@@ -297,8 +297,8 @@ const CORE_SJURPA: DialogueScript = DialogueScript {
 const CORE_GINTARAS: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new("Kowal Gintaras", "Gintaras the Blacksmith"),
     greeting: LocalizedText::new(
-        "Ostrożnie, iskry gryzą! Skomand szykuje wyprawę na ziemię chełmińską, więc każdy woj chce dziesięć grotów na wczoraj. A żelazo z rudy darniowej nie rośnie na sosnach!",
-        "Watch your cloak — sparks bite! Skomand is rallying riders for Chełmno Land, so every warrior wants ten spearheads by yesterday. Bog iron doesn't grow on pine trees!",
+        "Uważaj na iskry! Skomand zbiera jeźdźców na wyprawę, a każdy chce nowych grotów.",
+        "Watch the sparks! Skomand is gathering riders for a raid. Everyone wants new spearheads.",
     ),
     choices: [
         DialogueChoice {
@@ -307,8 +307,8 @@ const CORE_GINTARAS: DialogueScript = DialogueScript {
                 "Do you forge mostly weapons or farm tools?",
             ),
             reply: LocalizedText::new(
-                "Rano topór brodaty i grot włóczni, po południu sierp, krzesiwo i wędzidło dla konia. Na wojnie wygrywa ten, kto ma ostrą włócznię — ale po wojnie wszyscy i tak muszą czymś zżąć jęczmień.",
-                "Bearded axes and spearheads before noon; sickles, fire-steels, and horse bits after. Sharp spears win a raid, sure — but someone still has to harvest the barley when the riders come home.",
+                "Rano kuję siekiery i groty. Po południu sierpy do żniw i części końskiej uprzęży.",
+                "Axes and spearheads in the morning. Then I make tools for cutting grain and gear for horses.",
             ),
         },
         DialogueChoice {
@@ -317,8 +317,8 @@ const CORE_GINTARAS: DialogueScript = DialogueScript {
                 "Kęstis claims he does all the real work in here.",
             ),
             reply: LocalizedText::new(
-                "Ha! Mały ma płuca jak miech, ale gdyby nie dymił węglem drzewnym z dębiny, nie nagrzałbym żelaza do białości. Tylko mu tego nie powtarzaj, bo zażąda własnego konia!",
-                "Hah! The lad has lungs like a bellows — and truth be told, without his steady oak-charcoal blast I'd never get bog iron white-hot. Just don't tell him I said that, or he'll demand a horse!",
+                "Kęstis dmucha miechami w ogień. Bez niego żelazo nie rozgrzałoby się do białości!",
+                "Kęstis pumps air into the fire with bellows. Without him, the iron would never glow white!",
             ),
         },
     ],
@@ -331,8 +331,8 @@ const CORE_KESTIS: DialogueScript = DialogueScript {
         "Kęstis — Smithy Bellows Boy",
     ),
     greeting: LocalizedText::new(
-        "Puff, puff! Widzisz? Gintaras tylko macha młotkiem, a ja tu naprawdę rządzę ogniem! Mam sadzę nawet za uszami — matka mówi, że wyglądam jak węgiel z mielerza.",
-        "Whoosh, whoosh! See that? Gintaras just swings the hammer — I'm the one actually running the fire! I've got soot behind my ears; mother says I look like a charcoal pit.",
+        "Fiu, fiu! Gintaras uderza młotem, a ja pilnuję ognia. Mam sadzę nawet za uszami!",
+        "Whoosh! Gintaras swings the hammer. I keep the fire hot. I’ve got soot behind my ears!",
     ),
     choices: [
         DialogueChoice {
@@ -341,8 +341,8 @@ const CORE_KESTIS: DialogueScript = DialogueScript {
                 "Doesn't pumping those bellows wear you out?",
             ),
             reply: LocalizedText::new(
-                "Trochę, ale za rok kowal obiecał nauczyć mnie kuć żelazne nożyki do pasa. Każdy Jaćwing nosi taki nóż od dziecka — do chleba, do strugania i żeby wyglądać bardzo poważnie!",
-                "My arms ache, sure, but next year he promised to teach me how to forge belt knives. Every Yotvingian carries an iron knife at the belt — for bread, whittling, and looking very important!",
+                "W przyszłym roku nauczę się kuć noże. Przydają się do krojenia chleba i rzeźbienia w drewnie.",
+                "Next year I’ll learn to make knives. They’re handy for slicing bread and carving wood.",
             ),
         },
         DialogueChoice {
@@ -351,8 +351,8 @@ const CORE_KESTIS: DialogueScript = DialogueScript {
                 "What happens when Gintaras looks away?",
             ),
             reply: LocalizedText::new(
-                "To dmucham dwa razy mocniej, aż iskry lecą pod samą strzechę! Raz przypaliłem mu brodę i potem tydzień nosiłem wodę z Kluczyska. Nie polecam.",
-                "I pump twice as fast until sparks shoot toward the thatch! Once I singed his beard and spent a whole week hauling water from Lake Kluczysko. Not worth it.",
+                "Dmucham mocniej, aż lecą iskry! Raz przypaliłem mu brodę. Przez tydzień nosiłem wodę z jeziora.",
+                "I pump harder and sparks fly! I once singed his beard. I had to fetch water for a week.",
             ),
         },
     ],
@@ -365,8 +365,8 @@ const CORE_TAUTVYDAS: DialogueScript = DialogueScript {
         "Tautvydas — Fur & Beeswax Trader",
     ),
     greeting: LocalizedText::new(
-        "Skórki bobrowe, kunie, złoty wosk pszczeli! Kupuj, póki krążki ciepłe — zanim znowu wykupią je kupcy dla chrześcijańskich kościołów.",
-        "Prime beaver pelts, marten furs, and golden beeswax cakes! Buy them while they're fragrant — before the southern merchants haul every last cake away for Christian churches.",
+        "Skóry bobrów, futra kun i złoty wosk! Kupujcie, zanim kupcy zabiorą wosk na świece do kościołów.",
+        "Beaver skins, marten furs and golden wax! Buy some before traders take the wax to make church candles.",
     ),
     choices: [
         DialogueChoice {
@@ -375,8 +375,8 @@ const CORE_TAUTVYDAS: DialogueScript = DialogueScript {
                 "Christian churches buy beeswax from pagan Yotvingians?",
             ),
             reply: LocalizedText::new(
-                "A jakże! Biskupi na zachodzie i południu złoszczą się na nasze święte gaje, ale ich ołtarze uwielbiają nasz pachnący, puszczański wosk. Nasze pszczoły nie pytają nikogo o wyznanie — byle srebro się zgadzało!",
-                "Every single season! Bishops frown at our sacred groves, yet their altar candles burn our forest wax. Turns out our bees don't care who you pray to — as long as the silver weighs true!",
+                "Nawet w dalekich kościołach palą świece z naszego wosku. Naszym pszczołom to nie przeszkadza!",
+                "Even faraway churches burn candles made with our wax. Our bees don’t mind!",
             ),
         },
         DialogueChoice {
@@ -385,8 +385,8 @@ const CORE_TAUTVYDAS: DialogueScript = DialogueScript {
                 "How much does a good beaver pelt cost?",
             ),
             reply: LocalizedText::new(
-                "Zależy, jak puszysty ogon i jak ostra zima! Nie bijemy własnych monet — kładziesz na szalkę srebro siekane albo kawałek bransolety i ważymy co do okruszka.",
-                "Depends on the winter coat! We don't mint our own coins — drop cut hack-silver or a piece of arm-ring onto the balance pan, and we weigh it to the last crumb.",
+                "To zależy od futra! Kładziemy kawałki srebra na wadze. Tak ustalamy, ile trzeba zapłacić.",
+                "Depends on the fur! We weigh bits of silver to work out how much to pay.",
             ),
         },
     ],
@@ -399,8 +399,8 @@ const CORE_MSCIWOJ: DialogueScript = DialogueScript {
         "Mściwój of Płock — Mazovian Merchant",
     ),
     greeting: LocalizedText::new(
-        "Sól, sukno, żelazne okucia prosto z Mazowsza! Handluję tu na mocy rozejmu — a rozejm na pograniczu jest jak cienki lód w marcu: niby trzyma, ale lepiej mówić cicho i szybko ważyć.",
-        "Fine salt, dyed wool, and iron fittings straight from Mazovia! I trade here under a border truce — which is rather like March lake ice: it holds your weight, provided you don't stomp.",
+        "Sól, kolorowa wełna i żelazo prosto z Mazowsza! Mamy rozejm, więc mogę tu handlować.",
+        "Salt, dyed wool and iron from Mazovia! There’s a truce, so I can trade here.",
     ),
     choices: [
         DialogueChoice {
@@ -409,8 +409,8 @@ const CORE_MSCIWOJ: DialogueScript = DialogueScript {
                 "Aren't you nervous coming here after all the border raids?",
             ),
             reply: LocalizedText::new(
-                "Strach nie solił jeszcze żadnego śledzia! Jaćwingowie potrzebują soli i tkanin, a my w Płocku potrzebujemy ich futer i miodu. Handel godzi sąsiadów szybciej niż dziesięciu posłów.",
-                "Nerves never salted a single herring! Yotvingians need salt and fine cloth, and Płock needs their furs and honey. Good trade makes neighbors polite faster than ten envoys.",
+                "Wy chcecie soli i tkanin, a w Płocku chcą futer i miodu. Handel pomaga nam żyć w zgodzie.",
+                "You need salt and cloth. Płock needs furs and honey. Trading helps us get along.",
             ),
         },
         DialogueChoice {
@@ -419,8 +419,8 @@ const CORE_MSCIWOJ: DialogueScript = DialogueScript {
                 "Why are you squinting so hard at those little scales?",
             ),
             reply: LocalizedText::new(
-                "Bo w Szurpiłach płaci się srebrem siekanym! Utniesz srebrny drut albo arabski dirhem na ćwiartki i patrzysz, czy szalka drgnie. Jak okruszek wpadnie w błoto, człowiek płacze do wieczora.",
-                "Because nobody here uses whole coins — it's all weighed hack-silver! Chop a silver arm-ring into bits and watch the balance beam. Drop one sliver in the mud and you'll weep till sundown.",
+                "Zamiast liczyć monety, ważymy kawałki srebra. Uważaj, żeby żaden nie wpadł w błoto!",
+                "We weigh pieces of silver to pay for things. Careful you don’t drop any in the mud!",
             ),
         },
     ],
@@ -433,8 +433,8 @@ const CORE_DANYLO: DialogueScript = DialogueScript {
         "Danylo of Brest — Ruthenian Merchant",
     ),
     greeting: LocalizedText::new(
-        "Z Wołynia przywiozłem różowe przęśliki z łupku owruckiego i szklane bransolety! Panie w Szurpiłach przepadają za nimi, a ja wracam na południe z bałtyckim bursztynem.",
-        "All the way from Volhynia with pink Ovruch slate spindle whorls and glass bracelets! The ladies of Szurpiły love them, and I head south with pockets full of Baltic amber.",
+        "Przywiozłem z Wołynia szklane bransoletki i różowe kamienie do przędzenia. Wracam z bursztynem!",
+        "I brought glass bracelets and pink spinning weights from Volhynia. I’ll take amber home!",
     ),
     choices: [
         DialogueChoice {
@@ -443,8 +443,8 @@ const CORE_DANYLO: DialogueScript = DialogueScript {
                 "Long road from Brest — any trouble along the frontier?",
             ),
             reply: LocalizedText::new(
-                "Pamiętam, jak książę Daniel szedł tędy zimą ze swoimi pułkami — mróz taki, że wąsy pękały! Wolę przyjeżdżać latem z koralikami niż zimą z włócznią. Zdecydowanie cieplej i mniej siniaków.",
-                "I still remember Prince Daniel's winter campaigns up this way — so cold your mustache snapped! Give me a summer cart full of glass beads over a winter raid with spears any day.",
+                "Pamiętam zimowe wyprawy księcia Daniela. Mróz aż szczypał! Wolę latem wozić szklane paciorki.",
+                "I remember Prince Daniel’s winter raids. It was freezing! I’d rather haul glass beads in summer.",
             ),
         },
         DialogueChoice {
@@ -453,8 +453,8 @@ const CORE_DANYLO: DialogueScript = DialogueScript {
                 "What are those little pink stone rings for?",
             ),
             reply: LocalizedText::new(
-                "Przęśliki! Zakładasz je na wrzeciono, żeby równiej się kręciło przy przędzeniu lnu i wełny. Modne od Kijowa po Suwalszczyznę — i do tego nie tłuką się jak glina!",
-                "Spindle whorls! Slip one onto a wooden spindle to weight it while spinning flax and wool. Fashionable from Kyiv all the way to Suwałki — and far tougher than clay!",
+                "To przęśliki. Takie ciężarki pomagają kręcić wrzecionem, gdy robisz nić z lnu albo wełny.",
+                "They’re spindle weights. They help a spindle turn as you twist flax or wool into thread.",
             ),
         },
     ],
@@ -464,8 +464,8 @@ const CORE_DANYLO: DialogueScript = DialogueScript {
 const CORE_JURGIS: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new("Garncarz Jurgis", "Jurgis the Potter"),
     greeting: LocalizedText::new(
-        "Nie dotykaj tego garnka, jeszcze gorący z pieca! I nie śmiej się z falistego wzoru — to nie drżące ręce, tylko najlepsza moda XIII wieku!",
-        "Hands off that jar — fresh out of the kiln! And don't tease me about the wavy lines: that's not shaky hands, that's peak thirteenth-century Baltic craftsmanship!",
+        "Ostrożnie, dzban jest prosto z pieca! Te fale narysowałem, gdy glina była jeszcze miękka.",
+        "Careful, that pot just came out of the kiln! I drew the waves while the clay was soft.",
     ),
     choices: [
         DialogueChoice {
@@ -474,8 +474,8 @@ const CORE_JURGIS: DialogueScript = DialogueScript {
                 "Are these hand-coiled or wheel-thrown?",
             ),
             reply: LocalizedText::new(
-                "Na kole obtaczane, z chudzonej gliny i zdobione grzebykiem w fale i żłobki — podobne naczynia znają aż na Mazowszu i Podlasiu. Mówię ci, za siedemset lat badacze będą układać moje skorupy jak zagadkę!",
-                "Shaped on the potter's wheel and combed with crisp wave grooves — closely akin to eastern Mazovian and Podlasie wares. Mark my words, diggers seven centuries from now will puzzle over every broken sherd!",
+                "Dzbany robię na kole. Potem żłobię fale grzebieniem. Podobne wzory robią garncarze na Mazowszu i Podlasiu.",
+                "I shape pots on a wheel and draw waves with a comb. Potters in Mazovia and Podlasie make similar patterns.",
             ),
         },
         DialogueChoice {
@@ -484,8 +484,8 @@ const CORE_JURGIS: DialogueScript = DialogueScript {
                 "Do many pots crack in the kiln?",
             ),
             reply: LocalizedText::new(
-                "Gdy w glinie zostanie bąbel powietrza, piec potrafi strzelić głośniej niż piorun Perkuna! Wtedy mam nowe skorupy na podsypkę pod palenisko i bardzo zły humor.",
-                "Leave one tiny air bubble in the clay and the kiln pops louder than thunder! Leaves me with instant hearth-packing rubble and a thoroughly ruined afternoon.",
+                "Jeśli w glinie zostanie powietrze, dzban może pęknąć w piecu. Huk jak piorun!",
+                "If air gets trapped in the clay, the pot can crack in the kiln. Bang!",
             ),
         },
     ],
@@ -498,8 +498,8 @@ const CORE_BIRUTE: DialogueScript = DialogueScript {
         "Birutė — Grain & Honey Stallholder",
     ),
     greeting: LocalizedText::new(
-        "Jęczmień, żyto, pszenica, owies i proso — pięć zbóż z naszych wykarczowanych pagórków! A do tego miód lipowy, bo wojownicy na samej odwadze daleko nie zajadą.",
-        "Barley, rye, wheat, oats, and millet — five good grains from our cleared moraine slopes! Plus wild linden honey, because warriors can't ride far on bravery alone.",
+        "Siejemy jęczmień, żyto, pszenicę, owies i proso. Miód też się przydaje. Sama odwaga nie nakarmi jeźdźca!",
+        "We grow barley, rye, wheat, oats and millet. Honey helps too. Courage alone won’t feed a rider!",
     ),
     choices: [
         DialogueChoice {
@@ -508,8 +508,8 @@ const CORE_BIRUTE: DialogueScript = DialogueScript {
                 "Foreign chronicles make it sound like Yotvingians only hunt and raid.",
             ),
             reply: LocalizedText::new(
-                "To mówią kronikarze, którzy nigdy nie widzieli naszych trzydziestu zagonów za osadą! Dobrze nakarmiona osada stawia potężne wały — z pustym brzuchem nikt nie podniesie dębowej kłody.",
-                "That's because chroniclers never walked past our thirty ploughed crop strips! Well-fed granaries build mighty ramparts — nobody hauls oak timbers on an empty stomach.",
+                "Popatrz na nasze pola! Ziarno trzymamy w spichlerzach. Kto by dźwigał kłody z pustym brzuchem?",
+                "Look at our fields! We keep grain in storehouses. Who could lift logs on an empty stomach?",
             ),
         },
         DialogueChoice {
@@ -518,8 +518,8 @@ const CORE_BIRUTE: DialogueScript = DialogueScript {
                 "What's on a typical dinner table in Szurpiły?",
             ),
             reply: LocalizedText::new(
-                "Gęstą kaszę jęczmienną albo jaglaną, podpłomyki z żytniej mąki, groch, rzepę i wędzone ryby z jeziora. A w święta? Miód pitny taki mocny, że nawet kunigas śpiewa!",
-                "Hearty barley or millet porridge, rye flatbreads, peas, turnips, and smoked pike from the lake. And on feast days? Mead strong enough to make even the kunigas sing!",
+                "Jemy kaszę, placki żytnie, groch, rzepę i wędzone ryby. Na ucztę dorośli mają miód pitny.",
+                "We eat porridge, rye flatbread, peas, turnips and smoked fish. Adults drink mead at feasts.",
             ),
         },
     ],
@@ -532,8 +532,8 @@ const CORE_VYKINTAS: DialogueScript = DialogueScript {
         "Vykintas the Elder — Nobleman's Estate",
     ),
     greeting: LocalizedText::new(
-        "Wejdź na dziedziniec, tylko nie przestrasz ogierów! Właśnie skończyliśmy wiec naszej włości — trzy godziny krzyku, a na koniec i tak wszyscy przyznali rację Šjurpie.",
-        "Step into the yard — just don't spook the stallions! We just wrapped up the district assembly: three hours of shouting, and in the end everyone agreed with Šjurpa anyway.",
+        "Witaj na dziedzińcu! Właśnie skończyliśmy naradę. W końcu wszyscy przyznali rację Szjurpie.",
+        "Welcome to the yard! We just finished a meeting. In the end, everyone agreed with Sjurpa.",
     ),
     choices: [
         DialogueChoice {
@@ -542,8 +542,8 @@ const CORE_VYKINTAS: DialogueScript = DialogueScript {
                 "Why build your granary up on stout timber posts?",
             ),
             reply: LocalizedText::new(
-                "Żeby myszy i wilgoć nie zeżarły zapasów dla czterystu dusz przed zimą! Kiedy włości żyją w zgodzie, nasze zagrody są bogate w zboże, bydło i konie — dlatego sąsiedzi patrzą na Szurpiły z zazdrością.",
-                "To keep damp and mice out of the winter grain for four hundred souls! A prosperous district rests on full granaries, fat herds, and swift horses — that's why neighbors eye Szurpiły with envy.",
+                "Spichlerz chroni ziarno przed wilgocią i myszami. Dzięki zapasom mamy co jeść zimą.",
+                "The storehouse keeps grain dry and away from mice. Those supplies help us through winter.",
             ),
         },
         DialogueChoice {
@@ -552,8 +552,8 @@ const CORE_VYKINTAS: DialogueScript = DialogueScript {
                 "What are those stone settings out west at Mosiężysko?",
             ),
             reply: LocalizedText::new(
-                "Nasze święte cmentarzysko bez grobów. Zmarłych oddajemy ogniowi, a spalone kości z celowo pogiętymi brązowymi ozdobami rozsypujemy wśród kamieni. Duch nie potrzebuje trumny — potrzebuje wolności.",
-                "Our ancestral cremation ground — a cemetery without graves. We commit the dead to fire, intentionally bend or cut their bronze ornaments, and scatter the ashes among stones so nothing binds the spirit.",
+                "To cmentarzysko naszych przodków. Rozsypujemy spalone szczątki wśród kamieni. Czasem zostawiamy pogięte ozdoby.",
+                "This is our ancestors’ cemetery. We scatter ashes among stones. Sometimes we leave bent ornaments.",
             ),
         },
     ],
@@ -563,8 +563,8 @@ const CORE_VYKINTAS: DialogueScript = DialogueScript {
 const CORE_ZYGIMANTAS: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new("Bartnik Žygimantas", "Žygimantas the Beekeeper"),
     greeting: LocalizedText::new(
-        "Ciiicho! Nie machaj rękami, pszczoły tego nie lubią. Wiesz, jaka jest różnica między królową pszczół a kunigasem? Królową przekonasz odrobiną dymu!",
-        "Shhh! Don't wave your arms — the bees hate theatrics. Know the difference between a queen bee and a kunigas? A little smoke actually calms the queen down!",
+        "Cicho, nie machaj rękami przy ulach. Trochę dymu uspokaja nawet królową pszczół!",
+        "Quiet, don’t wave your hands near the hives. A little smoke calms even the queen bee!",
     ),
     choices: [
         DialogueChoice {
@@ -573,8 +573,8 @@ const CORE_ZYGIMANTAS: DialogueScript = DialogueScript {
                 "You keep your hives inside hollowed-out tree logs?",
             ),
             reply: LocalizedText::new(
-                "Tak jest — to barcie i kłody bartne! W puszczy wspinamy się po leziwie wysoko na sosny, a tu przy zagrodzie mam kłody pod ręką. Dają złoty miód na uczty i wosk wart więcej niż niejeden wóz siana.",
-                "Aye — traditional forest log-hives! Deep in the woods we climb pines with ropes to tend wild tree cavities, and here by the estate I keep hollowed logs close at hand. Honey for feasts, beeswax for silver!",
+                "W lesie wspinam się do barci, czyli uli w pniach żywych drzew. Tutaj pszczoły mieszkają w wydrążonych kłodach.",
+                "In the woods, I climb to hives in living trees. Here the bees live in hollow logs.",
             ),
         },
         DialogueChoice {
@@ -583,8 +583,8 @@ const CORE_ZYGIMANTAS: DialogueScript = DialogueScript {
                 "How many stings do you take in a week?",
             ),
             reply: LocalizedText::new(
-                "Przestałem liczyć po setce! Ale za to nigdy nie łamie mnie w kościach — no i żaden złodziej nie odważy się zakraść w nocy po mój miód.",
-                "Stopped counting after a hundred! On the bright side, my joints never ache — and not a single thief dares sneak into my apiary after dark.",
+                "Po stu użądleniach przestałem liczyć! Przynajmniej nikt nie próbuje kraść miodu.",
+                "I stopped counting stings after a hundred! At least nobody tries to steal the honey.",
             ),
         },
     ],
@@ -597,8 +597,8 @@ const CORE_DOBRAWA: DialogueScript = DialogueScript {
         "Dobrawa — Mazovian Captive Laborer",
     ),
     greeting: LocalizedText::new(
-        "Ciszej, strażnik patrzy... Oni nazywają to wyprawą po łupy, a ja nazywam to przymusową przeprowadzką znad Narwi. Przynajmniej powietrze nad jeziorami jest świeże.",
-        "Keep your voice down, a guard's watching... They call it a 'border raid'; I call it an uninvited relocation from the Narew valley. At least the lake air is crisp.",
+        "Pojmano mnie podczas najazdu nad Narwią. Teraz muszę tu pracować, choć wcale tego nie chcę.",
+        "I was captured in a raid by the Narew River. Now I have to work here, even though I don’t want to.",
     ),
     choices: [
         DialogueChoice {
@@ -607,8 +607,8 @@ const CORE_DOBRAWA: DialogueScript = DialogueScript {
                 "What sort of work do you do here in the lower settlement?",
             ),
             reply: LocalizedText::new(
-                "Karmię bydło, noszę wodę po drewnianych pomostach, mielę ziarno i przędę len. W XIII wieku jeńcy z Mazowsza i Rusi utrzymywali na barkach pół gospodarstwa — choć nikt o nas pieśni nie układa.",
-                "Tending cattle, hauling water along the timber boardwalks, grinding grain, and spinning flax. In the thirteenth century, Mazovian and Ruthenian captives kept half the farmsteads running — even if bards never sing about us.",
+                "Pilnuję bydła, noszę wodę, mielę zboże i przędę len. Inni jeńcy też tak pracują.",
+                "I tend cattle, carry water, grind grain and spin flax. Other captives do this work too.",
             ),
         },
         DialogueChoice {
@@ -617,8 +617,8 @@ const CORE_DOBRAWA: DialogueScript = DialogueScript {
                 "Do the locals treat you fairly?",
             ),
             reply: LocalizedText::new(
-                "Gospodyni nie skąpi kaszy i ciepłej chusty na mróz, dopóki praca idzie żwawo. Ale czasem patrzę na południe za jezioro i myślę o domu... Cicho, już idą, wracam do wiadra!",
-                "The mistress shares warm porridge and a wool shawl in winter, so long as the chores get done. Still, I catch myself looking south past the lake and thinking of home... Hush, back to my bucket!",
+                "Zimą dostaję ciepłą kaszę i wełnianą chustę. I tak tęsknię za domem nad Narwią.",
+                "In winter I get warm porridge and a wool shawl. I still miss my home by the Narew.",
             ),
         },
     ],
@@ -631,8 +631,8 @@ const CORE_KESTUTIS: DialogueScript = DialogueScript {
         "Kęstutis — Bridge & Lower Gate Sentry",
     ),
     greeting: LocalizedText::new(
-        "Stój! Wycieraj buty, zanim wejdziesz na nasz piękny, trzydziestoośmiometrowy dębowy most. Przekopaliśmy cały przesmyk, żeby każdy gość wiedział, kto tu rządzi!",
-        "Halt! Wipe your boots before crossing our fine thirty-eight-meter oak trestle bridge. We dug an entire canal across this neck of land so guests arrive strictly on our schedule!",
+        "Stój! To most do grodu. Kanał pod nim oddziela wzgórze od lądu.",
+        "Halt! This bridge leads into the fort. The channel below cuts the hill off from the land.",
     ),
     choices: [
         DialogueChoice {
@@ -641,8 +641,8 @@ const CORE_KESTUTIS: DialogueScript = DialogueScript {
                 "What if raiders march across the frozen lakes in winter?",
             ),
             reply: LocalizedText::new(
-                "Ha, pomyśleliśmy o tym! Gdy Szurpiły i Kluczysko zamarzają, wbijamy w lód rzędy zaostrzonych pali. Kawaleria wroga albo łamie nogi, albo bierze bardzo zimną kąpiel!",
-                "Hah, way ahead of them! Once Lakes Szurpiły and Kluczysko freeze, we drive rows of sharpened stakes right into the ice. Enemy horsemen either turn back or take an unforgettable cold bath!",
+                "Gdy jeziora zamarzną, wbijamy w lód ostre pale. Trudniej wtedy podejść pod gród.",
+                "When the lakes freeze, we drive sharp poles into the ice. That makes it harder to reach the fort.",
             ),
         },
         DialogueChoice {
@@ -651,8 +651,8 @@ const CORE_KESTUTIS: DialogueScript = DialogueScript {
                 "Why is there a stone-paved road right behind the lower rampart?",
             ),
             reply: LocalizedText::new(
-                "To trzyipółmetrowy bruk dla obrońców! Gdy przeciwnik uderzy z drugiej strony wzgórza, możemy w mgnieniu oka przerzucić wojów z południowej bramy na wschodnią — bez grzęźnięcia w błocie.",
-                "That's our three-and-a-half-meter defender's road! If attackers pivot from the South Gate to the Southeast Gate, we sprint armored spearmen across dry cobblestones without sinking ankle-deep in mud.",
+                "To droga dla straży. Po kamieniach szybko dotrzemy do drugiej bramy, nawet po deszczu.",
+                "It’s the guards’ road. The stones let us reach the other gate quickly, even after rain.",
             ),
         },
     ],
@@ -665,8 +665,8 @@ const CORE_SKIRGAILA: DialogueScript = DialogueScript {
         "Skirgaila of the Hillfort Retinue",
     ),
     greeting: LocalizedText::new(
-        "Podoba ci się kolczuga i stożkowy hełm? Kosztuje tyle co małe stado krów, waży jak głaz polodowcowy, ale świetnie zatrzymuje krzyżackie bełty!",
-        "Admiring the mail hauberk and conical helm? Costs as much as a small herd of cattle, weighs like a glacial boulder, and does wonders for keeping Teutonic crossbow bolts out of my ribs!",
+        "To kolczuga, czyli zbroja z metalowych kółek. Jest ciężka i droga, ale chroni mnie w walce.",
+        "This is mail, armour made of metal rings. It’s heavy and expensive, but it protects me in battle.",
     ),
     choices: [
         DialogueChoice {
@@ -675,8 +675,8 @@ const CORE_SKIRGAILA: DialogueScript = DialogueScript {
                 "Why is the northeast upper gate built crooked?",
             ),
             reply: LocalizedText::new(
-                "Nie krzywa, tylko genialna! Ta wyższa północna wieża zmusza napastnika, by odsłonił swój prawy bok — ten bez tarczy — prosto pod nasze oszczepy. Architektura obronna z prawdziwego zdarzenia!",
-                "Not crooked — brilliant! That taller northern bastion tower forces attackers to expose their unshielded right flank straight under our javelins. Proper Yotvingian engineering!",
+                "Ta wyższa wieża pomaga pilnować bramy. Z góry widać, kto podchodzi pod wały.",
+                "That taller tower helps us guard the gate. From up there, we can see who’s coming.",
             ),
         },
         DialogueChoice {
@@ -685,8 +685,8 @@ const CORE_SKIRGAILA: DialogueScript = DialogueScript {
                 "Are you watching the west for the Teutonic Knights?",
             ),
             reply: LocalizedText::new(
-                "Cały czas. Na zachodzie płonie wielkie powstanie pruskie, a Krzyżacy z roku na rok prą bliżej naszych lasów. Dopóki stoją oba wały skrzyniowe i cztery jeziora, nie oddamy Góry Zamkowej bez walki!",
-                "Every single day. The Great Prussian Uprising is raging out west, and the Knights edge closer to our forests each year. So long as our twin box-timber ramparts and four lakes hold, Castle Hill stands!",
+                "Na zachodzie Prusowie walczą z Krzyżakami. Tutaj chronią nas dwa wały i jeziora.",
+                "To the west, the Prussians are fighting the Teutonic Knights. Here, two banks and lakes protect us.",
             ),
         },
     ],
@@ -699,8 +699,8 @@ const CORE_DAUMANTAS: DialogueScript = DialogueScript {
         "Daumantas — Mounted Retinue",
     ),
     greeting: LocalizedText::new(
-        "Prrr! Z drogi, piechurze! Na koniu jestem tu dwa razy szybszy, a mój wierzchowiec zna każdą kładkę od Targowiska po Podgrodzie.",
-        "Whoa! Make way, foot-walker! On horseback I cover twice the ground, and my mount knows every plank and turn from the Market Square to the Lower Settlement.",
+        "Uwaga, jadę! Mój koń zna każdą deskę na drodze z targu do osady.",
+        "Make way! My horse knows every plank between the market and the village.",
     ),
     choices: [
         DialogueChoice {
@@ -709,8 +709,8 @@ const CORE_DAUMANTAS: DialogueScript = DialogueScript {
                 "Why are Yotvingian horses smaller than Western knights' chargers?",
             ),
             reply: LocalizedText::new(
-                "Bo ciężki koń w pełnej zbroi ugrzęźnie w pierwszym suwalskim bagnie po brzuch! Nasze lekkie, wytrzymałe konie przeskakują strumienie, przemykają lasem i są z powrotem na kolację.",
-                "Because an armored warhorse sinks belly-deep in the first Suwałki bog! Our nimble, hardy horses leap creeks, weave through pine woods, and still make it home for supper.",
+                "Ciężki koń ugrzązłby w bagnie. Nasze konie są zwinne i dobrze znoszą długą jazdę.",
+                "A heavy horse would get stuck in the bog. Our horses are nimble and can ride a long way.",
             ),
         },
         DialogueChoice {
@@ -719,8 +719,8 @@ const CORE_DAUMANTAS: DialogueScript = DialogueScript {
                 "How does Yotvingian cavalry fight?",
             ),
             reply: LocalizedText::new(
-                "Lekki oszczep do rzutu w galopie, włócznia, okrągła drewniana tarcza i topór. Zanim ciężka piechota zdąży ustawić szyk, my już znikamy za pagórkiem!",
-                "Light javelins thrown at a gallop, spear, round wooden shield, and bearded axe. Before heavy infantry can even form a shield-wall, we're already over the next moraine ridge!",
+                "Mam lekkie oszczepy do rzucania, włócznię, drewnianą tarczę i siekierę. Z tym da się szybko jechać.",
+                "I carry light throwing spears, a lance, a wooden shield and an axe. I can still ride fast.",
             ),
         },
     ],
@@ -733,8 +733,8 @@ const CORE_ALGIRDAS: DialogueScript = DialogueScript {
         "Algirdas — Mounted Scout",
     ),
     greeting: LocalizedText::new(
-        "O świcie we mgle już myślałem, że z zachodu idzie wrogi podjazd... ale okazało się, że to trzy krowy sąsiada uciekły na jęczmień. Na szczęście nie zapaliłem jeszcze ognia sygnałowego!",
-        "In the dawn mist I swore a raiding column was coming from the west... turned out to be three runaway cows munching the barley. Good thing I didn't light the signal beacon!",
+        "We mgle wypatrzyłem najeźdźców. A to trzy krowy w jęczmieniu! Dobrze, że nie dałem sygnału.",
+        "I spotted raiders in the fog. They turned out to be three cows in the barley! Good thing I didn’t sound the alarm.",
     ),
     choices: [
         DialogueChoice {
@@ -743,8 +743,8 @@ const CORE_ALGIRDAS: DialogueScript = DialogueScript {
                 "What are you watching out here on the western slopes?",
             ),
             reply: LocalizedText::new(
-                "Zagonów ze zbożem, drogi do zagrody możnego i spokoju nad Mosiężyskiem. Jak obcy jeździec pojawi się przy Jeziorze Tchliczysko, mój koń pędzi do bramy, zanim zdążą zsiąść z siodeł.",
-                "The grain strips, the approach to the Nobleman's Estate, and quiet over Mosiężysko. If strange riders skirt Lake Tchliczysko, my horse reaches the gate before they can even dismount.",
+                "Pilnuję pól, drogi do zagrody i spokoju przy cmentarzysku. Gdy zobaczę obcych, zawiadomię straż.",
+                "I watch the fields, the road to the estate and the cemetery. If I see strangers, I tell the guards.",
             ),
         },
         DialogueChoice {
@@ -753,8 +753,8 @@ const CORE_ALGIRDAS: DialogueScript = DialogueScript {
                 "Why do you slow your horse near Mosiężysko?",
             ),
             reply: LocalizedText::new(
-                "Z szacunku dla przodków. Na tych kamiennych brukach spoczywają prochy naszych wojów i starszyzny — nawet najlepszy zwiadowca nie galopuje po świętym miejscu.",
-                "Out of respect for the ancestors. Our warriors' and elders' ashes rest across those stone settings — even a scout in a hurry never gallops over sacred ground.",
+                "Tu spoczywają prochy przodków. Nawet gdy się spieszę, omijam cmentarzysko.",
+                "Our ancestors’ ashes rest here. Even in a hurry, I ride around the cemetery.",
             ),
         },
     ],
@@ -767,8 +767,8 @@ const CORE_MINDAUGAS: DialogueScript = DialogueScript {
         "Mindaugas — Eastern Outrider",
     ),
     greeting: LocalizedText::new(
-        "Przejechałem właśnie od bramy południowo-wschodniej przez osadę nad oczkiem wodnym aż pod wał na przesmyku Czajewszczyzna. Spokój — tylko kaczki robią zamieszanie!",
-        "Just rode from the Southeast Gate past the kettle-pond homesteads all the way to the frontier wall at Site 12. All quiet — unless you count some very loud ducks!",
+        "Wróciłem spod wschodniego wału, przez osadę nad stawem. Cisza, jeśli nie liczyć kaczek!",
+        "I rode back from the eastern bank past the pond village. All quiet, apart from the ducks!",
     ),
     choices: [
         DialogueChoice {
@@ -777,8 +777,8 @@ const CORE_MINDAUGAS: DialogueScript = DialogueScript {
                 "Why build a whole separate rampart way out at Site 12?",
             ),
             reply: LocalizedText::new(
-                "Spójrz na mapę: jezioro Szurpiły z południa, Jegłówek z północy, a między nimi wąski przesmyk lądu. Jeden kamienno-ziemny wał z bramą zamyka całą wschodnią drogę jak korek w dzbanie!",
-                "Check the map: Lake Szurpiły to the south, Lake Jegłówek to the north, and one narrow land neck in between. A single stone-and-earth barrier with a gate plugs the entire eastern approach like a cork in a jug!",
+                "Spójrz na mapę. Między jeziorami widać wąski pas lądu. Kamienno-ziemny wał zamyka tę drogę.",
+                "Look at the map. There’s a narrow strip of land between the lakes. A bank of stone and earth blocks that path.",
             ),
         },
         DialogueChoice {
@@ -787,8 +787,8 @@ const CORE_MINDAUGAS: DialogueScript = DialogueScript {
                 "What's life like in the Eastern Pond Settlement?",
             ),
             reply: LocalizedText::new(
-                "Wygodnie! Mają własne polodowcowe oczko wodne dla bydła, blisko na pola jęczmienia i żyta, a w razie alarmu pięć minut drogi pod ochronę dolnej bramy grodu.",
-                "Cozy! They have their own glacial kettle pond for livestock, barley and rye strips right next door, and a five-minute dash to the Lower Southeast Gate if the watchtower horn blows.",
+                "Mają staw dla zwierząt i pola tuż obok. Gdy zabrzmi róg, do bramy grodu jest blisko.",
+                "They have a pond for their animals and fields nearby. When the horn sounds, the fort gate is close.",
             ),
         },
     ],
@@ -801,8 +801,8 @@ const CORE_NARAS: DialogueScript = DialogueScript {
         "Naras — Lake Szurpiły Fisherman",
     ),
     greeting: LocalizedText::new(
-        "Cii! Przed chwilą miałem na haku szczupaka taaakiego długiego — prawie jak dłubanka! No dobra, może jak pół dłubanki... ale uciekł, bo ktoś głośno tupał po pomoście!",
-        "Shhh! Just had a pike THIS big on my line — nearly as long as a dugout canoe! Alright, maybe half a canoe... and it bolted because somebody stomped onto the pier!",
+        "Cicho! Brał mi szczupak wielki jak łódź! No, może jak pół łodzi. Już uciekł.",
+        "Shh! I nearly caught a pike as big as a boat! Well, half a boat. It got away.",
     ),
     choices: [
         DialogueChoice {
@@ -811,8 +811,8 @@ const CORE_NARAS: DialogueScript = DialogueScript {
                 "Do you fish mostly with rods, or with nets too?",
             ),
             reply: LocalizedText::new(
-                "Wielkimi konopnymi sieciami! Na dole wiążemy otoczaki polodowcowe jako ciężarki, a po połowie suszymy sieci na drewnianych kozłach i wędzimy okonie oraz szczupaki na kamiennych paleniskach.",
-                "Big woven hemp drag-nets! We tie smooth glacial pebbles along the bottom as sinkers, dry the nets on wooden A-frames onshore, and smoke pike and perch over stone-ringed hearths.",
+                "Kamienie obciążają sieci, żeby tonęły. Na brzegu suszymy sieci i wędzimy ryby.",
+                "Stones weigh the nets down. On shore, we hang up the nets to dry and smoke the fish.",
             ),
         },
         DialogueChoice {
@@ -821,8 +821,8 @@ const CORE_NARAS: DialogueScript = DialogueScript {
                 "What's that wooded peninsula jutting into the lake?",
             ),
             reply: LocalizedText::new(
-                "Pustelnia! Łączy go z lądem drewniana grobla na palach. Ciche miejsce między drzewami i wodą — idealne na schronienie, obserwację jeziora i zadumę w świętym gaju.",
-                "Pustelnia! A timber-piling causeway links it to the mainland. Quiet trees surrounded by water — good for watching the lake approaches, taking shelter, or respecting the old lakeside grove.",
+                "To Pustelnia. Przejdź po drewnianej grobli. Spomiędzy drzew najlepiej widać jezioro.",
+                "That’s Pustelnia. Cross the wooden walkway. You can get a good view of the lake between the trees.",
             ),
         },
     ],
@@ -832,8 +832,8 @@ const CORE_NARAS: DialogueScript = DialogueScript {
 const CORE_GEDIMINAS: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new("Gediminas z Kluczyska", "Gediminas of Kluczysko"),
     greeting: LocalizedText::new(
-        "Jezioro Szurpiły jest dla tych, co lubią tłumy. Tutaj nad Kluczyskiem woda jest głęboka, ciemna i trzy metry wyżej — dlatego ryby są tu bardziej tajemnicze, a przynajmniej tak mówię, gdy nic nie bierze.",
-        "Lake Szurpiły is for folks who like crowds. Here on Kluczysko the water is deep, dark, and three meters higher — makes the fish moodier, or at least that's my excuse when nothing bites.",
+        "Tutaj woda jest ciemna, głęboka i wyżej niż w jeziorze Szurpiły. Może dlatego ryby nie biorą!",
+        "The water here is dark, deep and higher than Lake Szurpiły. Maybe that’s why nothing’s biting!",
     ),
     choices: [
         DialogueChoice {
@@ -842,8 +842,8 @@ const CORE_GEDIMINAS: DialogueScript = DialogueScript {
                 "Is Lake Kluczysko really three meters higher than Lake Szurpiły?",
             ),
             reply: LocalizedText::new(
-                "Dokładnie trzy metry i kawałek! To polodowcowe jezioro wytopiskowe — właśnie ta różnica poziomów pozwala wodzie spływać przekopem pod mostem w stronę jeziora Szurpiły.",
-                "Three meters and a handspan! It's a glacial kettle lake — that exact height difference is why water flows down through the carved defensive canal beneath the bridge toward Lake Szurpiły.",
+                "Kluczysko leży ponad trzy metry wyżej. Dlatego woda płynie kanałem w dół, do jeziora Szurpiły.",
+                "Kluczysko is over three metres higher. That’s why water flows down the channel into Lake Szurpiły.",
             ),
         },
         DialogueChoice {
@@ -852,8 +852,8 @@ const CORE_GEDIMINAS: DialogueScript = DialogueScript {
                 "Did you carve those canoes tied to the jetty?",
             ),
             reply: LocalizedText::new(
-                "Dłubanki z jednego dębowego pnia! Wypala się środek żarem i wybiera ciosłem. Pływa lekko jak kaczka — tylko nie wstawaj w niej nagle, jeśli nie chcesz sprawdzić, jak zimne jest dno!",
-                "Hollowed from a single oak trunk! We char the core with embers and adze it smooth. Glides like a duck — just don't stand up suddenly unless you fancy testing how cold the kettle bottom is!",
+                "To dłubanka, łódź z jednego pnia. Wnętrze wypalamy i wygładzamy. Tylko nie wstawaj w niej za szybko!",
+                "It’s a dugout canoe made from one trunk. We burn and smooth the inside. Don’t stand up too fast!",
             ),
         },
     ],
@@ -868,8 +868,8 @@ const POOL_RAMPART_SENTRIES: &[DialogueScript] = &[
     DialogueScript {
         speaker_title: LocalizedText::new("Strażnik wału", "Rampart Gallery Sentry"),
         greeting: LocalizedText::new(
-            "Z tej galerii na wale skrzyniowym widać cztery jeziora naraz — widok lepszy niż u niejednego księcia, tylko wiatr podwiewa pod płaszcz!",
-            "Four glacial lakes in one sweep from this box-timber fighting gallery — best view in Yotvingia, though the wind bites right through a wool cloak!",
+            "Stąd widać cztery jeziora, które zostawił lodowiec. Piękny widok, choć wieje aż pod płaszcz!",
+            "You can see four lakes left by glaciers. What a view! The wind goes right through my cloak.",
         ),
         choices: [
             DialogueChoice {
@@ -878,8 +878,8 @@ const POOL_RAMPART_SENTRIES: &[DialogueScript] = &[
                     "How did you build these box-timber ramparts?",
                 ),
                 reply: LocalizedText::new(
-                    "Dębowe izby z belek na zrąb, nabite do pełna gliną i polodowcowymi głazami, a na górze kryta gontem galeria dla obrońców. Żaden taran łatwo tego nie ruszy!",
-                    "Notched oak timber cribs packed solid with clay and glacial boulders, crowned with a shingled fighting gallery. No battering ram shakes that easily!",
+                    "Wał zrobiono z dębowych skrzyń pełnych gliny i kamieni. Na górze jest zadaszona ścieżka dla straży.",
+                    "The bank is made of oak boxes full of clay and stones. A covered path runs along the top.",
                 ),
             },
             DialogueChoice {
@@ -908,8 +908,8 @@ const POOL_RAMPART_SENTRIES: &[DialogueScript] = &[
                     "Why build two rings of ramparts on one hill?",
                 ),
                 reply: LocalizedText::new(
-                    "Gdy wróg jakimś cudem sforsuje dolny wał, wpada w stromą pułapkę pod ostrzałem z górnego grodu. Nawet kruk musi tu dobrze planować lądowanie!",
-                    "If an enemy somehow breaches the lower wall, they're trapped on a steep slope under javelins from the upper citadel. Even a crow plans its landing carefully here!",
+                    "Za pierwszym wałem czeka strome zbocze. Z górnego wału straż ma na nie dobry widok.",
+                    "Past the first bank is a steep slope. Guards up on the second bank can see it clearly.",
                 ),
             },
             DialogueChoice {
@@ -931,8 +931,8 @@ const POOL_WATCHTOWER_LOOKOUTS: &[DialogueScript] = &[
     DialogueScript {
         speaker_title: LocalizedText::new("Obserwator z wieży", "Watchtower Signal Lookout"),
         greeting: LocalizedText::new(
-            "Mam tu stos suchej smolnej sosny na ogień sygnałowy. Zasada jest prosta: jak widzisz obcych jeźdźców — podpalasz. Jak przypadkiem podpalisz przez wronę — sprzątasz majdan przez miesiąc!",
-            "Dry resinous pine stacked and ready for the signal beacon. Simple rule: spot enemy riders, light the fire. Light it by mistake over a flock of crows, sweep the citadel yard for a month!",
+            "Gdy zbliżają się obcy jeźdźcy, zapalamy ogień na znak alarmu. Stos suchej sosny już czeka.",
+            "If strange riders approach, we light a fire as a warning. A pile of dry pine is ready.",
         ),
         choices: [
             DialogueChoice {
@@ -941,8 +941,8 @@ const POOL_WATCHTOWER_LOOKOUTS: &[DialogueScript] = &[
                     "How far can folk see smoke from this tower?",
                 ),
                 reply: LocalizedText::new(
-                    "W pogodny dzień aż za jezioro Jegłówek i wschodni wał! W parę chwil każda wieś w okolicy wie, żeby pędzić stada za palisadę.",
-                    "On a clear day all the way past Lake Jegłówek and the eastern frontier wall! In moments every nearby homestead knows to drive the herds inside the palisade.",
+                    "W pogodny dzień widać stąd jezioro Jegłówek i wschodni wał. Ogień ostrzeże ludzi w okolicznych zagrodach.",
+                    "On a clear day I can see Lake Jegłówek and the eastern bank. Our fire warns the farms nearby.",
                 ),
             },
             DialogueChoice {
@@ -951,8 +951,8 @@ const POOL_WATCHTOWER_LOOKOUTS: &[DialogueScript] = &[
                     "Doesn't this tower sway in the wind?",
                 ),
                 reply: LocalizedText::new(
-                    "Dębowe słupy wkopane głęboko w wzgórze trzymają jak korzenie starego dębu — choć na pierwszym dyżurze i tak trzymałem się poręczy obiema rękami!",
-                    "Oak posts driven deep into the hill hold like old oak roots — though on my very first watch I still gripped the rail with both hands!",
+                    "Dębowe słupy stoją głęboko w ziemi. Ale na pierwszej warcie i tak mocno trzymałem się poręczy!",
+                    "The oak posts go deep into the ground. I still gripped the rail on my first watch!",
                 ),
             },
         ],
@@ -964,8 +964,8 @@ const POOL_OUTER_CAVALRY: &[DialogueScript] = &[
     DialogueScript {
         speaker_title: LocalizedText::new("Konny zwiadowca", "Outer Mounted Patrol"),
         greeting: LocalizedText::new(
-            "Objazd zewnętrzny to najlepsza służba: zero kłótni na targu, świeże powietrze z puszczy i nikt nie każe nosić worków ze zbożem. Tylko koń zawsze chce skręcić w owies!",
-            "Outer cavalry patrol is the finest duty in Szurpiły: no market haggling, fresh pine air, and nobody asks you to haul grain sacks. If only my horse didn't keep steering into the oat fields!",
+            "Na patrolu jest cicho i pachnie sosnami. Gdyby tylko mój koń nie skręcał w owies!",
+            "It’s quiet on patrol, and it smells of pine. If only my horse would stay out of the oats!",
         ),
         choices: [
             DialogueChoice {
@@ -984,8 +984,8 @@ const POOL_OUTER_CAVALRY: &[DialogueScript] = &[
                     "What weapons do you carry at the saddle?",
                 ),
                 reply: LocalizedText::new(
-                    "Wiązkę lekkich oszczepów, włócznię i tarczę. Liczy się szybkość — uderzyć i zniknąć w lesie zanim ciężki przeciwnik zawróci.",
-                    "A bundle of light javelins, spear, and round shield. Speed wins — strike fast and melt into the woods before heavy foes can wheel around.",
+                    "Noszę włócznię, tarczę i lekkie oszczepy. Na koniu mogę szybko zniknąć w lesie.",
+                    "I carry a spear, a shield and light throwing spears. On horseback, I can vanish into the woods.",
                 ),
             },
         ],
@@ -1007,8 +1007,8 @@ const POOL_CHILDREN: &[DialogueScript] = &[
                     "What do kids learn growing up here?",
                 ),
                 reply: LocalizedText::new(
-                    "Jak pleść kosze, pilnować gęsi, rozpoznawać grzyby w puszczy i strugać drewniane łódki. A starsi chłopcy ćwiczą już rzuty patykiem jak oszczepem!",
-                    "How to weave baskets, mind the geese, spot forest mushrooms, and whittle toy boats. The older kids already practice throwing sticks like javelins!",
+                    "Uczymy się pleść kosze, pilnować gęsi i rzeźbić łódki. Starsi ćwiczą rzucanie patykami.",
+                    "We learn to weave baskets, watch the geese and carve toy boats. The older kids practise throwing sticks.",
                 ),
             },
             DialogueChoice {
@@ -1027,8 +1027,8 @@ const POOL_CHILDREN: &[DialogueScript] = &[
     DialogueScript {
         speaker_title: LocalizedText::new("Dziecko z osady", "Village Child"),
         greeting: LocalizedText::new(
-            "Karmię kury i noszę glinę garncarzowi, a potem lecimy patrzeć, jak rybacy ciągną sieci. Dorosłym ciągle się spieszy!",
-            "Feeding chickens and fetching clay for the potter now, then we're running down to watch the fishermen haul nets. Grown-ups always look so serious!",
+            "Teraz karmię kury i przynoszę glinę garncarzowi. Potem pobiegniemy popatrzeć na rybaków!",
+            "I’m feeding the hens and taking clay to the potter. Then we’re going to watch the fishers!",
         ),
         choices: [
             DialogueChoice {
@@ -1043,8 +1043,8 @@ const POOL_CHILDREN: &[DialogueScript] = &[
             },
             DialogueChoice {
                 prompt: LocalizedText::new(
-                    "Widziałeś kiedyś samego kunigasa Šjurpę?",
-                    "Have you ever seen Chief Šjurpa up close?",
+                    "Widziałeś kiedyś wodza Szjurpę?",
+                    "Have you ever seen Chief Sjurpa up close?",
                 ),
                 reply: LocalizedText::new(
                     "Pewnie! Ma czerwony płaszcz i wielką srebrną zapinkę — z dołu widać go aż pod wieżą na szczycie wzgórza!",
@@ -1059,8 +1059,8 @@ const POOL_CHILDREN: &[DialogueScript] = &[
 const AMBIENT_FISHERMAN: DialogueScript = DialogueScript {
     speaker_title: LocalizedText::new("Rybak z Szurpił", "Szurpiły Fisherman"),
     greeting: LocalizedText::new(
-        "Sieci mokre, dłubanka kołysze, a wędzarnia już pachnie okoniem! Nasze cztery jeziora wyżywią całą osadę, choćby zima trzymała do kwietnia.",
-        "Nets dripping, dugout rocking, and the smokehouse already smells of perch! Our four lakes keep the whole settlement fed even if winter clings into April.",
+        "Sieci ociekają, łódź się kołysze, a wędzarnia pachnie okoniem. Nasze jeziora potrafią nas wyżywić!",
+        "The nets are dripping, the boat is rocking, and the smokehouse smells of perch. These lakes keep us fed!",
     ),
     choices: [
         DialogueChoice {
@@ -1101,8 +1101,8 @@ const AMBIENT_VILLAGERS: &[DialogueScript] = &[
                     "How are the houses here built?",
                 ),
                 reply: LocalizedText::new(
-                    "Sosnowe bale na zrąb uszczelnione mchem i gliną, na niskiej kamiennej podwalinie, a dach ze strzechy przyciskany skrzyżowanymi koźlinami przed wiatrem.",
-                    "Notched pine logs chinked with moss and clay on a low fieldstone sill, topped with thick reed thatch pinned down by crossed wind-poles.",
+                    "Układamy bale na kamieniach. Szpary zatykamy mchem i gliną. Dach kryjemy trzciną.",
+                    "We lay logs on stones. We fill the gaps with moss and clay. We cover the roof in reeds.",
                 ),
             },
             DialogueChoice {
@@ -1131,8 +1131,8 @@ const AMBIENT_VILLAGERS: &[DialogueScript] = &[
                     "Is there enough cleared land among all these forests?",
                 ),
                 reply: LocalizedText::new(
-                    "Wykarczowaliśmy słoneczne zbocza wokół obu osad. Ziemia polodowcowa ma sporo kamieni, ale z tych kamieni stawiamy potem podwaliny i wały!",
-                    "We cleared the sunny slopes around both settlements. Glacial soil is full of stones, sure — so we just stack those stones into house sills and ramparts!",
+                    "Karczujemy las na słonecznych zboczach. Z kamieni wybranych z pól budujemy podstawy domów i wały.",
+                    "We clear trees from sunny slopes. Stones from the fields go into house foundations and banks.",
                 ),
             },
             DialogueChoice {

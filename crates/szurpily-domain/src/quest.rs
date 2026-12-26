@@ -40,17 +40,17 @@ impl QuestItem {
     pub const fn label(self, lang: Language) -> &'static str {
         match (self, lang) {
             (Self::LindenHoneyAndBeeswax, Language::Pl) => "Miód lipowy i wosk",
-            (Self::LindenHoneyAndBeeswax, Language::En) => "Wild Linden Honey & Beeswax",
-            (Self::MazovianIronBillet, Language::Pl) => "Kęs żelaza mazowieckiego",
-            (Self::MazovianIronBillet, Language::En) => "Mazovian Iron Billet",
-            (Self::BalticAmberGem, Language::Pl) => "Bałtycki bursztyn z Pustelni",
-            (Self::BalticAmberGem, Language::En) => "Baltic Amber Gem",
-            (Self::GlacialSlateWhetstone, Language::Pl) => "Osełka z łupku polodowcowego",
-            (Self::GlacialSlateWhetstone, Language::En) => "Glacial Slate Whetstone",
-            (Self::CeremonialSword, Language::Pl) => "Miecz ceremonialny Šjurpy",
-            (Self::CeremonialSword, Language::En) => "Šjurpa's Ceremonial Sword",
-            (Self::GoldPenannularBrooch, Language::Pl) => "Złota zapinka podkowiasta",
-            (Self::GoldPenannularBrooch, Language::En) => "Gold Penannular Brooch",
+            (Self::LindenHoneyAndBeeswax, Language::En) => "Honey and wax",
+            (Self::MazovianIronBillet, Language::Pl) => "Żelazo z Płocka",
+            (Self::MazovianIronBillet, Language::En) => "Iron from Płock",
+            (Self::BalticAmberGem, Language::Pl) => "Bursztyn z Pustelni",
+            (Self::BalticAmberGem, Language::En) => "Baltic amber",
+            (Self::GlacialSlateWhetstone, Language::Pl) => "Osełka",
+            (Self::GlacialSlateWhetstone, Language::En) => "Whetstone",
+            (Self::CeremonialSword, Language::Pl) => "Miecz ceremonialny Szjurpy",
+            (Self::CeremonialSword, Language::En) => "Sjurpa's Ceremonial Sword",
+            (Self::GoldPenannularBrooch, Language::Pl) => "Złota zapinka",
+            (Self::GoldPenannularBrooch, Language::En) => "Gold brooch",
         }
     }
 }
@@ -127,10 +127,10 @@ const WORLD_PICKUPS: &[WorldPickupSpec] = &[
         id: "pustelnia-amber-gem",
         kind: PickupKind::PustelniaAmber,
         position: PUSTELNIA_AMBER_POS,
-        name: LocalizedText::new("Bałtycki bursztyn z Pustelni", "Baltic Amber Gem"),
+        name: LocalizedText::new("Bursztyn z Pustelni", "Baltic amber"),
         discovery_blurb: LocalizedText::new(
-            "Odkryto bałtycki bursztyn! Ciepła bryłka żywicy idealna do głowicy ceremonialnego miecza Kunigasa Šjurpy.",
-            "Found the Baltic Amber Gem! A gleaming resin nugget worthy of Chief Šjurpa's ceremonial sword pommel.",
+            "Masz bursztyn! Ozdobi rękojeść miecza Szjurpy.",
+            "You found amber! It will shine in the handle of Sjurpa’s sword.",
         ),
         pickup_radius_m: PICKUP_INTERACTION_RADIUS_M,
     },
@@ -138,13 +138,10 @@ const WORLD_PICKUPS: &[WorldPickupSpec] = &[
         id: "curio-mosiezysko-fibula",
         kind: PickupKind::Curio(CurioId::MosiezyskoFibula),
         position: MapPoint::new(-231.5, -38.0),
-        name: LocalizedText::new(
-            "Pogięta zapinka brązowa z Mosiężyska",
-            "Mosiężysko Bent Bronze Fibula",
-        ),
+        name: LocalizedText::new("Zapinka z Mosiężyska", "Mosiężysko brooch"),
         discovery_blurb: LocalizedText::new(
-            "Zabytek (stan. 8a): Jaćwingowie celowo gięli ozdoby po ciałopaleniu, by uwolnić przedmiot wraz z duchem zmarłego.",
-            "Relic (Site 8a): Yotvingians ritually bent bronze dress pins after cremation to release the ornament with the spirit.",
+            "To zapinka do ubrania. Takie pogięte ozdoby znaleziono na cmentarzysku.",
+            "This pin held clothes together. Bent pins like it were found at the cemetery.",
         ),
         pickup_radius_m: PICKUP_INTERACTION_RADIUS_M,
     },
@@ -152,13 +149,10 @@ const WORLD_PICKUPS: &[WorldPickupSpec] = &[
         id: "curio-site12-arrowhead",
         kind: PickupKind::Curio(CurioId::Site12Arrowhead),
         position: MapPoint::new(255.0, 203.0),
-        name: LocalizedText::new(
-            "Grot strzały z wału wschodniego (stan. 12)",
-            "Site 12 Frontier Arrowhead",
-        ),
+        name: LocalizedText::new("Żelazny grot", "Iron arrowhead"),
         discovery_blurb: LocalizedText::new(
-            "Zabytek (stan. 12): Kuty żelazny grot z przedpola wału w Czajewszczyźnie, strzegącego wschodniego podejścia do Szurpił.",
-            "Relic (Site 12): A forged iron arrowhead from the eastern frontier rampart guarding the approach to Szurpiły.",
+            "Żelazny grot z okolic wschodniego wału. Kiedyś tkwił na końcu strzały.",
+            "This iron tip once sat on an arrow. It comes from near the eastern bank.",
         ),
         pickup_radius_m: PICKUP_INTERACTION_RADIUS_M,
     },
@@ -166,13 +160,10 @@ const WORLD_PICKUPS: &[WorldPickupSpec] = &[
         id: "curio-kluczysko-net-sinker",
         kind: PickupKind::Curio(CurioId::KluczyskoNetSinker),
         position: MapPoint::new(-132.5, 21.5),
-        name: LocalizedText::new(
-            "Rzeźbiony ciężarek sieciowy z Kluczyska",
-            "Lake Kluczysko Carved Net Sinker",
-        ),
+        name: LocalizedText::new("Ciężarek z Kluczyska", "Kluczysko net weight"),
         discovery_blurb: LocalizedText::new(
-            "Zabytek (Jezioro Kluczysko): Kamienny ciężarek obciążający sieci rybackie na leszcze, szczupaki i sielawy.",
-            "Relic (Lake Kluczysko): A grooved stone sinker used to weight flax fishing nets for bream, pike, and vendace.",
+            "Taki kamień przywiązywano do sieci, żeby opadła pod wodę.",
+            "Fishers tied stones like this to nets to sink them.",
         ),
         pickup_radius_m: PICKUP_INTERACTION_RADIUS_M,
     },
@@ -224,10 +215,7 @@ impl QuestState {
         match kind {
             PickupKind::PustelniaAmber => {
                 self.has_amber_gem
-                    || matches!(
-                        self.stage,
-                        QuestStage::DeliverSword | QuestStage::Completed
-                    )
+                    || matches!(self.stage, QuestStage::DeliverSword | QuestStage::Completed)
             }
             PickupKind::Curio(id) => self.curios_found[id.index()],
         }
@@ -399,98 +387,69 @@ impl QuestState {
         out.clear();
         match (self.stage, lang) {
             (QuestStage::NotStarted, Language::Pl) => {
-                out.push_str("Wejdź na Majdan Góry Zamkowej i porozmawiaj z Kunigasem Šjurpą.");
+                out.push_str("Porozmawiaj z wodzem Szjurpą na Górze Zamkowej.");
             }
             (QuestStage::NotStarted, Language::En) => {
-                out.push_str("Climb to Castle Hill's Upper Citadel and speak with Chief Šjurpa.");
+                out.push_str("Talk to Chief Sjurpa on Castle Hill.");
             }
-            (QuestStage::GatheringComponents, Language::Pl) => {
-                let count = self.component_count();
-                let _ = write!(out, "Zbierz składniki na miecz ({count}/3): ");
-                let mut first = true;
-                if !self.has_iron_billet {
-                    if self.has_honey {
-                        out.push_str("wymień miód u Mściwoja na żelazo");
-                    } else {
-                        out.push_str("miód od Žygimantasa -> żelazo od Mściwoja");
-                    }
-                    first = false;
+            (
+                QuestStage::GatheringComponents
+                | QuestStage::ReadyToForge
+                | QuestStage::DeliverSword
+                | QuestStage::Completed,
+                lang,
+            ) => {
+                let mark = |done| if done { "✓" } else { "○" };
+                let gathered = self.stage != QuestStage::GatheringComponents;
+                let (honey, iron, amber, stone) = match lang {
+                    Language::Pl => (
+                        "Weź miód od Žygimantasa",
+                        "Wymień miód u Mściwoja",
+                        "Znajdź bursztyn na Pustelni",
+                        "Weź osełkę od Mindaugasa",
+                    ),
+                    Language::En => (
+                        "Get honey from Žygimantas",
+                        "Trade honey with Mściwój",
+                        "Find amber on Pustelnia",
+                        "Get a whetstone from Mindaugas",
+                    ),
+                };
+                let iron_done = gathered || self.has_iron_billet;
+                let honey_done = iron_done || self.has_honey;
+                let _ = write!(out, "{} {}", mark(honey_done), honey);
+                if honey_done {
+                    let _ = write!(out, "\n{} {}", mark(iron_done), iron);
                 }
-                if !self.has_amber_gem {
-                    if !first {
-                        out.push_str(" · ");
-                    }
-                    if self.heard_naras_clue {
-                        out.push_str("bursztyn na Półwyspie Pustelnia");
-                    } else {
-                        out.push_str("wskazówka Narasa / bursztyn na Pustelni");
-                    }
-                    first = false;
-                }
-                if !self.has_slate_whetstone {
-                    if !first {
-                        out.push_str(" · ");
-                    }
-                    out.push_str("osełka od Mindaugasa (stan. 3b)");
-                }
-            }
-            (QuestStage::GatheringComponents, Language::En) => {
-                let count = self.component_count();
-                let _ = write!(out, "Gather sword components ({count}/3): ");
-                let mut first = true;
-                if !self.has_iron_billet {
-                    if self.has_honey {
-                        out.push_str("trade honey with Mściwój for iron");
-                    } else {
-                        out.push_str("honey from Žygimantas -> iron from Mściwój");
-                    }
-                    first = false;
-                }
-                if !self.has_amber_gem {
-                    if !first {
-                        out.push_str(" · ");
-                    }
-                    if self.heard_naras_clue {
-                        out.push_str("amber gem on Pustelnia Peninsula");
-                    } else {
-                        out.push_str("Naras's clue / amber on Pustelnia");
-                    }
-                    first = false;
-                }
-                if !self.has_slate_whetstone {
-                    if !first {
-                        out.push_str(" · ");
-                    }
-                    out.push_str("whetstone from Mindaugas (Site 3b)");
-                }
-            }
-            (QuestStage::ReadyToForge, Language::Pl) => {
-                out.push_str(
-                    "Zanieś żelazo, bursztyn i osełkę do kowala Gintarasa w kuźni na Targowisku.",
+                let _ = write!(
+                    out,
+                    "\n{} {}\n{} {}",
+                    mark(gathered || self.has_amber_gem),
+                    amber,
+                    mark(gathered || self.has_slate_whetstone),
+                    stone,
                 );
-            }
-            (QuestStage::ReadyToForge, Language::En) => {
-                out.push_str(
-                    "Bring the iron billet, amber gem, and whetstone to Gintaras at the Market Square smithy.",
-                );
-            }
-            (QuestStage::DeliverSword, Language::Pl) => {
-                out.push_str(
-                    "Zanieś wykuty Miecz Ceremonialny Kunigasowi Šjurpie na Górę Zamkową.",
-                );
-            }
-            (QuestStage::DeliverSword, Language::En) => {
-                out.push_str(
-                    "Deliver the forged Ceremonial Sword to Chief Šjurpa on Castle Hill's Upper Citadel.",
-                );
-            }
-            (QuestStage::Completed, Language::Pl) => {
-                out.push_str("Misja ukończona · Drużynnik Szurpił (+25% prędkości chodu i biegu).");
-            }
-            (QuestStage::Completed, Language::En) => {
-                out.push_str(
-                    "Quest complete · Sworn Companion of Szurpiły (+25% ground walk & sprint speed).",
-                );
+                if gathered {
+                    let forged =
+                        matches!(self.stage, QuestStage::DeliverSword | QuestStage::Completed);
+                    let forge = match lang {
+                        Language::Pl => "Poproś kowala Gintarasa o miecz",
+                        Language::En => "Ask Gintaras the smith to forge the sword",
+                    };
+                    let _ = write!(out, "\n{} {}", mark(forged), forge);
+                    if forged {
+                        let deliver = match lang {
+                            Language::Pl => "Zanieś miecz wodzowi Szjurpie",
+                            Language::En => "Bring the sword to Chief Sjurpa",
+                        };
+                        let _ = write!(
+                            out,
+                            "\n{} {}",
+                            mark(self.stage == QuestStage::Completed),
+                            deliver
+                        );
+                    }
+                }
             }
         }
     }
@@ -547,180 +506,141 @@ impl QuestState {
 
 const BEAT_SJURPA_ACCEPT: QuestDialogueBeat = QuestDialogueBeat {
     choice_prompt: LocalizedText::new(
-        "Misja: Potrzebujesz nowego miecza, Kunigasie?",
-        "Quest: Do you need a new sword, Chief?",
+        "Potrzebujesz nowego miecza, wodzu?",
+        "Need a new sword, chief?",
     ),
     reply: LocalizedText::new(
-        "Cicho, bo Skomand i drużyna nie przestaną się śmiać! Pokazywałem wczoraj cięcie na dębowej belce i mój miecz ceremonialny pękł wpół. Kowal Gintaras wykuje godne ostrze, jeśli zdobędziesz 3 rzeczy w dowolnej kolejności: mazowieckie żelazo (wymień u Mściwoja za miód lipowy od bartnika Žygimantasa), bałtycki bursztyn z Półwyspu Pustelnia (zapytaj rybaka Narasa na przystani) oraz osełkę z łupku od zwiadowcy Mindaugasa w osadzie wschodniej!",
-        "Keep your voice down or Skomand's men will never let me hear the end of it! Yesterday I demonstrated a war-blow on an oak beam and snapped my ceremonial blade clean in half. Gintaras can forge a worthy replacement if you gather 3 components in any order: a Mazovian iron billet (trade Mściwój some wild linden honey from Žygimantas at the estate apiary), a Baltic amber gem hidden on Pustelnia Peninsula (ask Naras at the Lake Szurpiły pier), and a glacial slate whetstone from Mindaugas out by Site 3b!",
+        "Pękł mi miecz na pokazie! Zbierz żelazo, bursztyn i osełkę. Z tych rzeczy kowal Gintaras zrobi mi nowy miecz.",
+        "My sword broke during a show! Find iron, amber and a whetstone. Gintaras the smith can use them to make a new sword.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_SJURPA_REMINDER_GATHER: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Co jeszcze potrzeba na twój miecz?",
-        "Quest: What do we still need for your sword?",
-    ),
+    choice_prompt: LocalizedText::new("Czego jeszcze szukam?", "What do I still need?"),
     reply: LocalizedText::new(
-        "Gintaras potrzebuje trzech rzeczy: mazowieckiego kęsa żelaza od Mściwoja (za miód od Žygimantasa), bałtyckiego bursztynu z Półwyspu Pustelnia oraz osełki od Mindaugasa na wschodzie. Do tego czasu udaję, że walczę wyłącznie paradną włócznią!",
-        "Gintaras needs three things: a Mazovian iron billet from Mściwój (traded for Žygimantas's honey), a Baltic amber gem from Pustelnia Peninsula, and a whetstone from Mindaugas to the east. Until then I am pretending a chief only ever needs his spear!",
+        "Zajrzyj do listy zadań. Mściwój ma żelazo, na Pustelni jest bursztyn, a Mindaugas ma osełkę.",
+        "Check your list. Mściwój has iron, Pustelnia has amber, and Mindaugas has a whetstone.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_SJURPA_REMINDER_FORGE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Mam już wszystkie trzy składniki!",
-        "Quest: I have all three sword components!",
-    ),
+    choice_prompt: LocalizedText::new("Mam już wszystko!", "I found everything!"),
     reply: LocalizedText::new(
-        "Znakomicie! Zanieś żelazo, bursztyn i osełkę prosto do kowala Gintarasa w kuźni na Targowisku. Niech Kęstis dmie w miechy, aż iskry posypią się nad całym placem!",
-        "Splendid! Carry that iron, amber, and whetstone straight to Gintaras at the Market Square smithy. Tell young Kęstis to pump those bellows until the sparks shower the whole yard!",
+        "Świetnie! Zanieś wszystko do Gintarasa. Jego kuźnia jest na targu.",
+        "Great! Take it all to Gintaras. His smithy is at the market.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_SJURPA_DELIVER: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Oto wykuty Miecz Ceremonialny, Kunigasie!",
-        "Quest: Here is your forged Ceremonial Sword, Chief!",
-    ),
+    choice_prompt: LocalizedText::new("Oto twój miecz, wodzu!", "Here’s your sword, chief!"),
     reply: LocalizedText::new(
-        "Na Perkuna, spójrz na to wyważenie i bursztynową głowicę! Tym razem przysięgam nie testować go na moich własnych belkach! Przyjmij Złotą Zapinkę Podkowiastą i tytuł Drużynnika Szurpił — a także zwinny krok jaćwieskiego zwiadowcy (+25% prędkości)! Kronika 1270 roku zapisze, że gdy włości ruszały na naradę, jeden wędrowiec ocalił honor Kunigasa (i jedną belkę w hali).",
-        "By thunder, look at that balance and amber-set pommel! This time I swear not to test it on my own roof beams! Take this Gold Penannular Brooch and the title Sworn Companion of Szurpiły — along with the swift stride of a Yotvingian scout (+25% ground speed)! Our 1270 chronicle shall record that while the districts rallied, one traveler saved the Chief's honor (and at least one oak timber).",
+        "Świetny miecz! Tym razem oszczędzę belki w dachu. Weź złotą zapinkę. Od teraz chodzisz i biegasz o 25% szybciej.",
+        "What a sword! I’ll spare the roof beams this time. Take this gold brooch. You can now walk and run 25% faster.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_SJURPA_EPILOGUE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Kronika 1270: Przypomnij opowieść o mieczu.",
-        "1270 Chronicle: Recall the tale of the sword.",
-    ),
+    choice_prompt: LocalizedText::new("Opowiesz o mieczu?", "Tell me about the sword?"),
     reply: LocalizedText::new(
-        "Cały gród już układa o tym pieśń: miód z zagrody, żelazo z Płocka, bursztyn z Pustelni i łupek ze wschodniej rubieży — a wszystko przez jedną zbyt twardą belkę! Noś z dumą Złotą Zapinkę, Drużynniku Szurpił!",
-        "The whole citadel is already singing about it: apiary honey, Płock iron, Pustelnia amber, and eastern frontier slate — all because of one stubborn oak beam! Wear your Gold Penannular Brooch with pride, Sworn Companion of Szurpiły!",
+        "Miód z zagrody, żelazo z Płocka, bursztyn z Pustelni i osełka ze wschodu. A wszystko przez jedną belkę!",
+        "Honey from the farm, iron from Płock, amber from Pustelnia and a stone from the east. All because of one beam!",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_ZYGIMANTAS_HONEY: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Potrzebuję miodu lipowego i wosku dla Mściwoja.",
-        "Quest: I need wild linden honey and beeswax for Mściwój.",
-    ),
+    choice_prompt: LocalizedText::new("Masz miód dla Mściwoja?", "Got any honey for Mściwój?"),
     reply: LocalizedText::new(
-        "Dla miecza samego Kunigasa? Oho, musiał znowu rąbać belki na pokaz! Bierz ten dzban złocistego miodu lipowego i krążek pachnącego wosku. Mściwój z Płocka odda za to najlepszy kęs żelaza na całym Targowisku!",
-        "For the Chief's own sword? Ha — he must have been chopping roof beams again! Take this jar of wild linden honey and a fresh cake of forest beeswax. Mściwój of Płock will gladly trade his finest iron billet in Market Square for it!",
+        "Weź dzban miodu lipowego i trochę wosku. Mściwój wymieni je na żelazo na targu.",
+        "Take this jar of linden honey and some beeswax. Mściwój will trade them for iron at the market.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_MSCIWOJ_NEED_HONEY_HINT: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Masz kęs dobrego żelaza na miecz dla Šjurpy?",
-        "Quest: Do you have a fine iron billet for Šjurpa's sword?",
-    ),
+    choice_prompt: LocalizedText::new("Masz żelazo na miecz?", "Got iron for a sword?"),
     reply: LocalizedText::new(
-        "Mam wyśmienity kęs mazowieckiego żelaza, ale za sam uśmiech go nie oddam! Przynieś mi miód lipowy i wosk pszczeli od bartnika Žygimantasa z pasieki przy Zagrodzie możnego, a dobijemy targu bez ważenia srebra!",
-        "I keep a prime Mazovian iron billet right under the counter, yet I won't part with it for a smile! Bring me wild linden honey and beeswax from Žygimantas at the Nobleman's Estate apiary, and we'll strike a fair bargain on the spot!",
+        "Przynieś mi miód i wosk. Žygimantas ma je przy ulach obok Zagrody możnego.",
+        "Bring me honey and beeswax. Žygimantas has some at the hives by the Noble Estate.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_MSCIWOJ_TRADE_IRON: QuestDialogueBeat = QuestDialogueBeat {
     choice_prompt: LocalizedText::new(
-        "Misja: Wymień miód lipowy i wosk na kęs żelaza mazowieckiego.",
-        "Quest: Trade the wild linden honey & beeswax for the Mazovian iron billet.",
+        "Wymień miód i wosk na żelazo",
+        "Trade honey and wax for iron",
     ),
     reply: LocalizedText::new(
-        "Ach, cóż za zapach puszczańskiej lipy! W Płocku zapłacą za ten wosk czystym srebrem. Oto mój najlepszy kęs żelaza mazowieckiego — powiedz Gintarasowi, że sam książę nie wstydziłby się takiej stali!",
-        "Ah, smell that forest linden blossom! Back in Płock they will pay pure silver for this wax. Here is my finest Mazovian iron billet — tell Gintaras not even a duke would scoff at steel like this!",
+        "Co za zapach! Oto żelazo z Płocka. Zanieś je kowalowi Gintarasowi.",
+        "That smells good! Here’s iron from Płock. Take it to Gintaras the smith.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_NARAS_AMBER_CLUE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Gdzie znajdę bałtycki bursztyn na głowicę miecza?",
-        "Quest: Where can I find a Baltic amber gem for the sword pommel?",
-    ),
+    choice_prompt: LocalizedText::new("Gdzie znajdę bursztyn?", "Where can I find amber?"),
     reply: LocalizedText::new(
-        "Haha, szukasz złota północy? Przejdź drewnianą groblą na palach na Półwysep Pustelnia na południowym wschodzie! Wśród kamieni nadbrzeżnego gaju leży piękna bryłka bałtyckiego bursztynu — w zeszłym tygodniu błyszczała jaśniej niż moje wiadro okoni!",
-        "Haha, hunting for northern gold? Cross the timber-piling causeway southeast onto Pustelnia Peninsula! Resting among the lakeside grove stones is a gleaming Baltic amber gem — last week it shone brighter than my bucket of fresh perch!",
+        "Przejdź po drewnianej grobli na Pustelnię, na południowym wschodzie. Szukaj błyszczącej bryłki wśród kamieni nad wodą.",
+        "Cross the wooden walkway to Pustelnia in the southeast. Look for something shiny among the stones by the water.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_MINDAUGAS_WHETSTONE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Kunigas Šjurpa potrzebuje dobrej osełki ze wschodu.",
-        "Quest: Chief Šjurpa needs a fine whetstone from the eastern frontier.",
-    ),
+    choice_prompt: LocalizedText::new("Masz osełkę do miecza?", "Got a whetstone for the sword?"),
     reply: LocalizedText::new(
-        "Dobrze, że przybywasz aż pod osadę wschodnią i wał na rubieży! Podniosłem z polodowcowego żwiru idealnie gładką osełkę z ciemnego łupku — wyostrzy nowe ostrze Šjurpy tak, że przetnie włos w locie. Bierz ją śmiało!",
-        "Good riding all the way out to the Eastern Pond Settlement and frontier road! I picked up this smooth glacial slate whetstone from the moraine gravel — it will hone Šjurpa's new blade sharp enough to split a floating hair. Take it!",
+        "Weź ten gładki kawałek ciemnego łupku. Osełka to kamień, którym naostrzysz miecz.",
+        "Take this smooth piece of dark slate. A whetstone is a stone you use to sharpen a blade.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_GINTARAS_HINT_IRON: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Możesz już wykuć miecz dla Kunigasa Šjurpy?",
-        "Quest: Can you forge Chief Šjurpa's sword yet?",
-    ),
+    choice_prompt: LocalizedText::new("Możesz już wykuć miecz?", "Can you make the sword yet?"),
     reply: LocalizedText::new(
-        "Bursztyn i osełka pierwsza klasa, ale bez żelaza wykuję najwyżej drewniany kij! Odwiedź Žygimantasa po miód lipowy i wymień go u Mściwoja z Płocka na kęs mazowieckiego żelaza.",
-        "That amber and whetstone are top notch, yet without iron I can only forge a wooden club! Fetch wild linden honey from Žygimantas and trade it with Mściwój of Płock for a Mazovian iron billet.",
+        "Brakuje żelaza! Weź miód od Žygimantasa i wymień go u Mściwoja na targu.",
+        "We still need iron! Get honey from Žygimantas and trade it with Mściwój at the market.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_GINTARAS_HINT_AMBER: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Możesz już wykuć miecz dla Kunigasa Šjurpy?",
-        "Quest: Can you forge Chief Šjurpa's sword yet?",
-    ),
+    choice_prompt: LocalizedText::new("Możesz już wykuć miecz?", "Can you make the sword yet?"),
     reply: LocalizedText::new(
-        "Żelazo i osełka gotowe, ale Šjurpa nigdy nie przyjmie miecza bez bałtyckiego bursztynu w głowicy! Zapytaj rybaka Narasa na przystani lub przejdź groblą na Półwysep Pustelnia.",
-        "The iron and whetstone are ready, yet Šjurpa would never carry a ceremonial blade without Baltic amber in the pommel! Ask Naras on the Lake Szurpiły pier or cross the causeway to Pustelnia Peninsula.",
+        "Brakuje bursztynu! Zapytaj Narasa na przystani albo przejdź groblą na Pustelnię.",
+        "We still need amber! Ask Naras at the pier or cross the walkway to Pustelnia.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_GINTARAS_HINT_WHETSTONE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Możesz już wykuć miecz dla Kunigasa Šjurpy?",
-        "Quest: Can you forge Chief Šjurpa's sword yet?",
-    ),
+    choice_prompt: LocalizedText::new("Możesz już wykuć miecz?", "Can you make the sword yet?"),
     reply: LocalizedText::new(
-        "Mamy żelazo i bursztyn, brakuje już tylko gładkiej osełki do wykończenia ostrza! Odszukaj zwiadowcę Mindaugasa za południowo-wschodnią bramą, przy osadzie wschodniej (stan. 3b).",
-        "We have the iron and the amber — all that's left is a fine whetstone to dress the edge! Find outrider Mindaugas past the lower southeast gate by the Eastern Pond Settlement (Site 3b).",
+        "Brakuje osełki! Znajdź Mindaugasa przy osadzie nad stawem, za południowo-wschodnią bramą.",
+        "We still need a whetstone! Find Mindaugas at the pond village past the southeast gate.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_GINTARAS_HINT_MULTIPLE: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Możesz już wykuć miecz dla Kunigasa Šjurpy?",
-        "Quest: Can you forge Chief Šjurpa's sword yet?",
-    ),
+    choice_prompt: LocalizedText::new("Możesz już wykuć miecz?", "Can you make the sword yet?"),
     reply: LocalizedText::new(
-        "Chętnie rozpalę kowadło, ale potrzebuję wszystkich trzech składników: kęsa żelaza mazowieckiego (od Mściwoja za miód od Žygimantasa), bałtyckiego bursztynu z Półwyspu Pustelnia i osełki z łupku od Mindaugasa!",
-        "I'll gladly fire up the anvil, yet I need all three components first: a Mazovian iron billet (from Mściwój for Žygimantas's honey), a Baltic amber gem from Pustelnia Peninsula, and a glacial slate whetstone from Mindaugas!",
+        "Potrzebuję żelaza od Mściwoja, bursztynu z Pustelni i osełki od Mindaugasa. Sprawdź listę zadań.",
+        "I need iron from Mściwój, amber from Pustelnia and a whetstone from Mindaugas. Check your list.",
     ),
     triggers_forge_sparks: false,
 };
 
 const BEAT_GINTARAS_FORGE_SWORD: QuestDialogueBeat = QuestDialogueBeat {
-    choice_prompt: LocalizedText::new(
-        "Misja: Wykuj Miecz Ceremonialny Kunigasa Šjurpy!",
-        "Quest: Forge Chief Šjurpa's Ceremonial Sword!",
-    ),
+    choice_prompt: LocalizedText::new("Wykuj miecz Szjurpy", "Forge Sjurpa’s sword"),
     reply: LocalizedText::new(
-        "Kęstis, dmij w miechy z całej siły! *DZYŃ! DZYŃ! SYKKK!* Iskry aż pod strzechę! Żelazo z Płocka skute na twardy rdzeń, krawędź lśni po łupkowej osełce, a bałtycki bursztyn płonie w głowicy jak słońce nad jeziorem. Zanieś ten Miecz Ceremonialny Kunigasowi Šjurpie na Górę Zamkową!",
-        "Kęstis, pump those bellows with everything you've got! *CLANG! CLANG! HISSSS!* Sparks to the thatch! Mazovian iron hammered into a springy core, honed razor-bright on glacial slate, with Baltic amber glowing like sunset in the pommel. Carry this Ceremonial Sword back to Chief Šjurpa on Castle Hill!",
+        "Dzyń! Miecz gotowy, a bursztyn lśni w rękojeści. Zanieś go wodzowi Szjurpie na Górę Zamkową.",
+        "Clang! The sword is ready, with amber shining in the handle. Take it to Chief Sjurpa on Castle Hill.",
     ),
     triggers_forge_sparks: true,
 };
@@ -731,17 +651,41 @@ mod tests {
 
     use super::*;
     use crate::{
-        collision::WorldColliders,
-        hillfort::plan_hillfort,
-        minimap::world_to_minimap_uv,
-        props::plan_micro_props,
-        settlement::plan_settlement,
-        terrain::TerrainSampler,
+        collision::WorldColliders, hillfort::plan_hillfort, minimap::world_to_minimap_uv,
+        props::plan_micro_props, settlement::plan_settlement, terrain::TerrainSampler,
     };
 
     fn load_sampler() -> TerrainSampler {
         let gis = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/gis");
         TerrainSampler::load_from_gis_dir(&gis).expect("LiDAR GIS assets must load")
+    }
+
+    #[test]
+    fn checklist_tracks_parallel_items_and_keeps_completed_steps() {
+        let mut quest = QuestState::default();
+        let mut text = String::new();
+        quest.collect_pickup(PickupKind::PustelniaAmber);
+        quest.apply_quest_dialogue(NPC_SJURPA);
+        quest.write_objective_summary(Language::En, &mut text);
+        assert!(text.contains("✓ Find amber"));
+        assert!(text.contains("○ Get honey"));
+        assert!(text.contains("○ Get a whetstone"));
+        quest.apply_quest_dialogue(NPC_MINDAUGAS);
+        quest.apply_quest_dialogue(NPC_ZYGIMANTAS);
+        quest.write_objective_summary(Language::En, &mut text);
+        assert!(text.contains("○ Trade honey"));
+        assert!(text.contains("✓ Get a whetstone"));
+        quest.apply_quest_dialogue(NPC_MSCIWOJ);
+        quest.write_objective_summary(Language::En, &mut text);
+        assert!(text.contains("✓ Trade honey"));
+        assert!(text.contains("○ Ask Gintaras"));
+        quest.apply_quest_dialogue(NPC_GINTARAS);
+        quest.write_objective_summary(Language::En, &mut text);
+        assert!(text.contains("✓ Ask Gintaras"));
+        assert!(text.contains("○ Bring the sword"));
+        quest.apply_quest_dialogue(NPC_SJURPA);
+        quest.write_objective_summary(Language::En, &mut text);
+        assert!(text.contains("✓ Bring the sword"));
     }
 
     #[test]
@@ -761,7 +705,7 @@ mod tests {
         assert!(!accept.triggers_forge_sparks);
         assert_eq!(quest.stage, QuestStage::GatheringComponents);
 
-        // 2. Trade chain: Žygimantas -> Honey & Beeswax -> Mściwój -> Mazovian Iron Billet
+        // 2. Trade chain: Žygimantas -> Honey & Beeswax -> Mściwój -> Iron from Płock
         assert!(quest.apply_quest_dialogue(NPC_ZYGIMANTAS).is_some());
         assert!(quest.has_item(QuestItem::LindenHoneyAndBeeswax));
         assert!(quest.apply_quest_dialogue(NPC_MSCIWOJ).is_some());
@@ -775,7 +719,7 @@ mod tests {
         assert!(quest.has_item(QuestItem::BalticAmberGem));
         assert!(!quest.collect_pickup(PickupKind::PustelniaAmber));
 
-        // 4. Eastern frontier: Mindaugas -> Glacial Slate Whetstone -> unlocks ReadyToForge
+        // 4. Eastern frontier: Mindaugas -> Whetstone -> unlocks ReadyToForge
         assert!(quest.apply_quest_dialogue(NPC_MINDAUGAS).is_some());
         assert!(quest.has_item(QuestItem::GlacialSlateWhetstone));
         assert_eq!(quest.stage, QuestStage::ReadyToForge);
@@ -796,7 +740,7 @@ mod tests {
             Some(QuestWaypointTarget::Npc(NPC_SJURPA))
         );
 
-        // 6. Delivery to Chief Šjurpa -> Completed + Gold Penannular Brooch + 1.25x Scout Speed
+        // 6. Delivery to Chief Šjurpa -> Completed + Gold brooch + 1.25x Scout Speed
         let finish = quest
             .apply_quest_dialogue(NPC_SJURPA)
             .expect("Šjurpa must accept the forged ceremonial sword");
@@ -997,12 +941,18 @@ mod tests {
         let mut verify_snapshot = |stage_tag: &str, state: &QuestState| {
             state.write_objective_summary(Language::Pl, &mut buf_pl);
             state.write_objective_summary(Language::En, &mut buf_en);
-            assert!(!buf_pl.trim().is_empty(), "empty PL objective at {stage_tag}");
+            assert!(
+                !buf_pl.trim().is_empty(),
+                "empty PL objective at {stage_tag}"
+            );
             check_en(&format!("objective/{stage_tag}"), &buf_en);
 
             state.write_inventory_summary(Language::Pl, &mut buf_pl);
             state.write_inventory_summary(Language::En, &mut buf_en);
-            assert!(!buf_pl.trim().is_empty(), "empty PL inventory at {stage_tag}");
+            assert!(
+                !buf_pl.trim().is_empty(),
+                "empty PL inventory at {stage_tag}"
+            );
             check_en(&format!("inventory/{stage_tag}"), &buf_en);
 
             for npc in all_quest_npcs {

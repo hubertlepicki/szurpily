@@ -3,6 +3,7 @@
 mod animals;
 mod architecture;
 mod assets;
+mod boards;
 mod camera;
 #[cfg(not(target_arch = "wasm32"))]
 mod cli;
@@ -87,7 +88,7 @@ use crate::{
     props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
     quest::{
         QuestRuntimeState, spawn_quest_pickups_and_sparks,
-        update_quest_pickups_and_tracker_system,
+        update_quest_pickups_system, update_quest_tracker,
     },
     scene::setup_baltic_atmosphere_and_sun,
     settlement::spawn_full_1270_settlement,
@@ -214,7 +215,8 @@ fn run_web_app() -> Result<(), String> {
         (
             setup_baltic_atmosphere_and_sun,
             spawn_terrain_and_water,
-            spawn_baltic_foliage,
+            boards::plan_boards,
+            spawn_baltic_foliage.after(boards::plan_boards),
             (
                 init_architecture_materials,
                 spawn_hillfort_and_bridge,
@@ -224,6 +226,7 @@ fn run_web_app() -> Result<(), String> {
                 spawn_medieval_npcs,
                 spawn_medieval_animals,
                 spawn_quest_pickups_and_sparks,
+                boards::spawn_boards.after(boards::plan_boards),
             )
                 .chain(),
             setup_interactive_camera,
@@ -238,14 +241,17 @@ fn run_web_app() -> Result<(), String> {
             (
                 sync_hud_layout_system,
                 update_virtual_controls_system,
-                update_quest_pickups_and_tracker_system,
+                update_explorer_hud,
+                update_quest_pickups_system,
                 update_npc_dialogue_system,
+                boards::update_boards,
+                boards::update_reader,
+                update_quest_tracker,
                 sync_pointer_lock,
                 explorer_camera_control,
                 follow_camera_sky_dome_system,
                 update_minimap_system,
                 update_pointer_crosshair,
-                update_explorer_hud,
             )
                 .chain(),
             animate_water_system,
@@ -327,7 +333,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 (
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
-                    spawn_baltic_foliage,
+                    boards::plan_boards,
+                    spawn_baltic_foliage.after(boards::plan_boards),
                     (
                         init_architecture_materials,
                         spawn_hillfort_and_bridge,
@@ -337,6 +344,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_medieval_npcs,
                         spawn_medieval_animals,
                         spawn_quest_pickups_and_sparks,
+                        boards::spawn_boards.after(boards::plan_boards),
                     )
                         .chain(),
                     setup_interactive_camera,
@@ -351,14 +359,17 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     (
                         sync_hud_layout_system,
                         update_virtual_controls_system,
-                        update_quest_pickups_and_tracker_system,
+                        update_explorer_hud,
+                        update_quest_pickups_system,
                         update_npc_dialogue_system,
+                        boards::update_boards,
+                        boards::update_reader,
+                        update_quest_tracker,
                         sync_pointer_lock,
                         explorer_camera_control,
                         toggle_borderless_fullscreen,
                         update_minimap_system,
                         update_pointer_crosshair,
-                        update_explorer_hud,
                     )
                         .chain(),
                     animate_water_system,
@@ -381,6 +392,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 settlement: plan_settlement(&terrain_res.0),
                 hillfort: plan_hillfort(),
             };
+            let micro = plan_micro_props(&terrain_res.0, &plans.settlement);
+            let colliders = WorldColliders::build(&terrain_res.0, &plans.settlement, &plans.hillfort, &micro);
             let mut app = App::new();
             app.add_plugins(
                 DefaultPlugins
@@ -403,6 +416,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             ))
             .insert_resource(terrain_res)
             .insert_resource(plans)
+            .insert_resource(WorldCollidersResource(colliders))
             .insert_resource(QuestRuntimeState::default())
             .insert_resource(HeadlessCaptureState::new(jobs, config.width, config.height))
             .add_systems(
@@ -410,7 +424,8 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 (
                     setup_baltic_atmosphere_and_sun,
                     spawn_terrain_and_water,
-                    spawn_baltic_foliage,
+                    boards::plan_boards,
+                    spawn_baltic_foliage.after(boards::plan_boards),
                     (
                         init_architecture_materials,
                         spawn_hillfort_and_bridge,
@@ -420,6 +435,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         spawn_medieval_npcs,
                         spawn_medieval_animals,
                         spawn_quest_pickups_and_sparks,
+                        boards::spawn_boards.after(boards::plan_boards),
                     )
                         .chain(),
                     setup_headless_camera,
@@ -455,8 +471,11 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         Update,
                         (
                             sync_hud_layout_system,
-                            update_quest_pickups_and_tracker_system,
+                            update_quest_pickups_system,
                             update_npc_dialogue_system,
+                            boards::update_boards,
+                            boards::update_reader,
+                            update_quest_tracker,
                             update_minimap_system,
                             update_pointer_crosshair,
                             update_explorer_hud,
