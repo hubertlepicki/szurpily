@@ -240,7 +240,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Chód",
             mode_water: "Pływanie",
             mode_fly: "Swobodny lot",
-            controls_legend: "W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
+            controls_legend: "Kliknij widok: mysz · Esc zwalnia · W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
             btn_jump: "Skok",
             btn_ascend: "W górę",
             btn_descend: "W dół",
@@ -262,7 +262,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Ground Walk",
             mode_water: "Floating on Water",
             mode_fly: "Free-Fly",
-            controls_legend: "W/S move · A/D strafe · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
+            controls_legend: "Click view for mouse look · Esc releases · W/S move · A/D strafe · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
             btn_jump: "Jump",
             btn_ascend: "Up",
             btn_descend: "Down",
@@ -357,6 +357,8 @@ mod tests {
         assert!(ui_strings(Language::Pl).controls_legend.contains("Spacja skok"));
         assert!(ui_strings(Language::Pl).controls_legend.contains("A/D bokiem"));
         assert!(ui_strings(Language::En).controls_legend.contains("A/D strafe"));
+        assert!(ui_strings(Language::En).controls_legend.contains("Esc releases"));
+        assert!(ui_strings(Language::Pl).controls_legend.contains("Esc zwalnia"));
         assert_eq!(ui_strings(Language::Pl).btn_jump, "Skok");
         assert_eq!(ui_strings(Language::En).btn_jump, "Jump");
         assert_eq!(ui_strings(Language::Pl).btn_ascend, "W górę");

@@ -13,11 +13,15 @@ use bevy::{
     prelude::*,
     render::view::Tonemapping,
 };
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 #[cfg(not(target_arch = "wasm32"))]
-use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
+use bevy::window::{MonitorSelection, WindowMode};
 use szurpily_domain::{
     collision::WorldColliders,
-    controls::{PhysicalKeys, VirtualAxes, build_explorer_input, compute_steering},
+    controls::{
+        PhysicalKeys, PointerLockInput, PointerLockState, VirtualAxes, build_explorer_input,
+        compute_steering, step_pointer_lock, take_pointer_look_delta, unlocked_drag_look,
+    },
     coordinates::{MapPoint, WorldPoint, world_to_map},
     presets::{CameraPreset, canonical_presets},
     props::walkable_surface_y,
@@ -186,6 +190,119 @@ pub struct ExplorerInputParams<'w> {
     mouse_motion: Res<'w, AccumulatedMouseMotion>,
     touches: Res<'w, Touches>,
     virtual_controls: Res<'w, VirtualControlsState>,
+    look: Res<'w, PointerLookFrame>,
+}
+
+/// Last pointer-lock decision. Dialogue sets [`PointerLockReleaseRequest`] so the cursor unlocks on open.
+#[derive(Resource, Default)]
+pub struct PointerLockReleaseRequest(pub bool);
+
+#[derive(Resource, Default)]
+struct PointerLockResource(PointerLockState);
+
+/// Captured-look yaw/pitch delta for this frame, already spike-guarded.
+#[derive(Resource, Default)]
+pub struct PointerLookFrame {
+    pub captured: bool,
+    pub yaw_delta: f32,
+    pub pitch_delta: f32,
+}
+
+#[derive(SystemParam)]
+pub(crate) struct PointerLockParams<'w, 's> {
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    mouse_buttons: Res<'w, ButtonInput<MouseButton>>,
+    mouse_motion: Res<'w, AccumulatedMouseMotion>,
+    touches: Res<'w, Touches>,
+    virtual_controls: Res<'w, VirtualControlsState>,
+    pointer: ResMut<'w, PointerLockResource>,
+    release: ResMut<'w, PointerLockReleaseRequest>,
+    look: ResMut<'w, PointerLookFrame>,
+    windows: Query<'w, 's, (&'static Window, &'static mut CursorOptions), With<PrimaryWindow>>,
+}
+
+fn platform_pointer_locked(grab_mode: CursorGrabMode) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = grab_mode;
+        web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.pointer_lock_element())
+            .is_some()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        matches!(
+            grab_mode,
+            CursorGrabMode::Locked | CursorGrabMode::Confined
+        )
+    }
+}
+
+fn apply_cursor_grab(cursor: &mut CursorOptions, locked: bool) {
+    let grab_mode = if locked {
+        CursorGrabMode::Locked
+    } else {
+        CursorGrabMode::None
+    };
+    if cursor.grab_mode != grab_mode {
+        cursor.grab_mode = grab_mode;
+    }
+    if cursor.visible != !locked {
+        cursor.visible = !locked;
+    }
+}
+
+pub fn init_pointer_lock(mut commands: Commands) {
+    commands.insert_resource(PointerLockResource::default());
+    commands.insert_resource(PointerLockReleaseRequest::default());
+    commands.insert_resource(PointerLookFrame::default());
+}
+
+/// Engages FPS pointer lock from a viewport click and releases it on Esc, focus loss, or a dialogue request.
+pub fn sync_pointer_lock(mut params: PointerLockParams) {
+    let (grab_mode, focused) = params
+        .windows
+        .single()
+        .map(|(window, cursor)| (cursor.grab_mode, window.focused))
+        .unwrap_or((CursorGrabMode::None, true));
+    let release_requested = params.release.0;
+    params.release.0 = false;
+    let from_touch = params.touches.iter_just_pressed().next().is_some();
+    let step = step_pointer_lock(
+        params.pointer.0,
+        PointerLockInput {
+            viewport_mouse_click: params.mouse_buttons.just_pressed(MouseButton::Left)
+                && !params.virtual_controls.mouse_captured_by_ui,
+            from_touch,
+            esc: params.keys.just_pressed(KeyCode::Escape),
+            focused,
+            modal_or_dialogue: false,
+            release_requested,
+            actual_locked: platform_pointer_locked(grab_mode),
+        },
+    );
+    params.pointer.0 = step.state;
+    if let Ok((_, mut cursor)) = params.windows.single_mut() {
+        if step.request_lock {
+            apply_cursor_grab(&mut cursor, true);
+        } else if step.request_unlock {
+            apply_cursor_grab(&mut cursor, false);
+        }
+    }
+    let mut yaw_delta = 0.0;
+    let mut pitch_delta = 0.0;
+    if let Some((dx, dy)) = take_pointer_look_delta(
+        &mut params.pointer.0,
+        params.mouse_motion.delta.x,
+        params.mouse_motion.delta.y,
+    ) {
+        yaw_delta = -dx * 0.003;
+        pitch_delta = -dy * 0.003;
+    }
+    params.look.captured = step.captured_look;
+    params.look.yaw_delta = yaw_delta;
+    params.look.pitch_delta = pitch_delta;
 }
 
 /// Desktop F11 toggles borderless fullscreen. Absent on wasm32 so the window query is not unused.
@@ -314,11 +431,19 @@ pub fn explorer_camera_control(
         rotation_changed = true;
     }
 
-    // 2. Mouse-drag look (ignored whenever LMB press originated on a HUD button)
-    let rmb_drag = mouse_buttons.pressed(MouseButton::Right);
-    let lmb_canvas_drag =
-        mouse_buttons.pressed(MouseButton::Left) && !virtual_controls.mouse_captured_by_ui;
-    if rmb_drag || lmb_canvas_drag {
+    // 2. Captured FPS look, or unlocked click-drag when the cursor is free.
+    if inputs.look.captured {
+        if inputs.look.yaw_delta != 0.0 || inputs.look.pitch_delta != 0.0 {
+            controller.yaw += inputs.look.yaw_delta;
+            controller.pitch = (controller.pitch + inputs.look.pitch_delta).clamp(-1.52, 1.52);
+            rotation_changed = true;
+        }
+    } else if unlocked_drag_look(
+        mouse_buttons.pressed(MouseButton::Left),
+        mouse_buttons.pressed(MouseButton::Right),
+        virtual_controls.mouse_captured_by_ui,
+        false,
+    ) {
         let delta = mouse_motion.delta;
         if delta != Vec2::ZERO {
             controller.yaw -= delta.x * 0.003;

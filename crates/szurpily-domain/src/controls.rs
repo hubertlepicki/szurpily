@@ -475,6 +475,112 @@ pub fn hud_layout_is_clear(
     true
 }
 
+/// Desktop FPS pointer capture. The app supplies whether the OS or browser currently owns the lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PointerLockState {
+    pub engaged: bool,
+    /// Frames to wait for the browser or OS to report the lock before treating it as rejected.
+    pub confirm_grace: u8,
+    pub saw_browser_lock: bool,
+    pub discard_next_delta: bool,
+}
+
+const POINTER_LOCK_CONFIRM_GRACE: u8 = 45;
+
+/// Inputs for one pointer-lock step. Touch must not set a viewport click that engages capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PointerLockInput {
+    pub viewport_mouse_click: bool,
+    pub from_touch: bool,
+    pub esc: bool,
+    pub focused: bool,
+    pub modal_or_dialogue: bool,
+    pub release_requested: bool,
+    pub actual_locked: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerLockStep {
+    pub state: PointerLockState,
+    pub request_lock: bool,
+    pub request_unlock: bool,
+    /// Raw mouse motion turns the camera with no button held.
+    pub captured_look: bool,
+}
+
+/// Advances pointer capture. A viewport click engages it. Esc, focus loss, a modal, an explicit
+/// release, or a confirmed lock that the browser dropped all release it immediately.
+pub fn step_pointer_lock(mut state: PointerLockState, input: PointerLockInput) -> PointerLockStep {
+    let mut request_lock = false;
+    let mut request_unlock = false;
+    let release =
+        input.esc || !input.focused || input.modal_or_dialogue || input.release_requested;
+    if release {
+        if state.engaged {
+            request_unlock = true;
+        }
+        state = PointerLockState::default();
+    } else if state.engaged {
+        if input.actual_locked {
+            state.confirm_grace = 0;
+            state.saw_browser_lock = true;
+        } else if state.confirm_grace > 0 {
+            state.confirm_grace -= 1;
+        } else {
+            request_unlock = true;
+            state = PointerLockState::default();
+        }
+    } else if input.viewport_mouse_click && !input.from_touch {
+        state.engaged = true;
+        state.confirm_grace = POINTER_LOCK_CONFIRM_GRACE;
+        state.discard_next_delta = true;
+        state.saw_browser_lock = false;
+        request_lock = true;
+        if input.actual_locked {
+            state.confirm_grace = 0;
+            state.saw_browser_lock = true;
+        }
+    }
+    let captured_look = state.engaged && state.saw_browser_lock;
+    PointerLockStep {
+        state,
+        request_lock,
+        request_unlock,
+        captured_look,
+    }
+}
+
+/// Returns the yaw/pitch delta while captured. The first sample after the lock is confirmed is `(0, 0)`.
+pub fn take_pointer_look_delta(
+    state: &mut PointerLockState,
+    delta_x: f32,
+    delta_y: f32,
+) -> Option<(f32, f32)> {
+    if !state.engaged || !state.saw_browser_lock {
+        return None;
+    }
+    if state.discard_next_delta {
+        if delta_x != 0.0 || delta_y != 0.0 {
+            state.discard_next_delta = false;
+        }
+        return Some((0.0, 0.0));
+    }
+    Some((delta_x, delta_y))
+}
+
+/// Unlocked click-drag look. Captured mode does not also drag. HUD-owned left clicks do not drag.
+pub fn unlocked_drag_look(
+    left_held: bool,
+    right_held: bool,
+    left_owned_by_hud: bool,
+    pointer_captured: bool,
+) -> bool {
+    if pointer_captured {
+        return false;
+    }
+    right_held || (left_held && !left_owned_by_hud)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -743,5 +849,145 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn focused_mouse() -> PointerLockInput {
+        PointerLockInput {
+            focused: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn viewport_click_engages_lock_and_hud_or_touch_clicks_do_not() {
+        let engaged = step_pointer_lock(
+            PointerLockState::default(),
+            PointerLockInput {
+                viewport_mouse_click: true,
+                ..focused_mouse()
+            },
+        );
+        assert!(engaged.request_lock);
+        assert!(engaged.state.engaged);
+        assert!(engaged.state.discard_next_delta);
+        assert!(!engaged.captured_look);
+
+        let hud = step_pointer_lock(PointerLockState::default(), focused_mouse());
+        assert!(!hud.state.engaged);
+        assert!(!hud.request_lock);
+
+        let touch = step_pointer_lock(
+            PointerLockState::default(),
+            PointerLockInput {
+                viewport_mouse_click: true,
+                from_touch: true,
+                ..focused_mouse()
+            },
+        );
+        assert!(!touch.state.engaged);
+        assert!(!touch.request_lock);
+    }
+
+    #[test]
+    fn first_motion_after_confirmed_lock_is_discarded() {
+        let engaged = step_pointer_lock(
+            PointerLockState::default(),
+            PointerLockInput {
+                viewport_mouse_click: true,
+                actual_locked: true,
+                ..focused_mouse()
+            },
+        );
+        assert!(engaged.captured_look);
+        let mut state = engaged.state;
+        assert_eq!(take_pointer_look_delta(&mut state, 0.0, 0.0), Some((0.0, 0.0)));
+        assert!(state.discard_next_delta);
+        assert_eq!(
+            take_pointer_look_delta(&mut state, 12.0, -5.0),
+            Some((0.0, 0.0))
+        );
+        assert_eq!(
+            take_pointer_look_delta(&mut state, 12.0, -5.0),
+            Some((12.0, -5.0))
+        );
+        assert!(!unlocked_drag_look(true, true, false, true));
+    }
+
+    #[test]
+    fn esc_focus_loss_modal_and_external_unlock_release_immediately() {
+        let locked = PointerLockState {
+            engaged: true,
+            confirm_grace: 0,
+            saw_browser_lock: true,
+            discard_next_delta: false,
+        };
+        for input in [
+            PointerLockInput {
+                esc: true,
+                actual_locked: true,
+                ..focused_mouse()
+            },
+            PointerLockInput {
+                focused: false,
+                actual_locked: true,
+                ..Default::default()
+            },
+            PointerLockInput {
+                modal_or_dialogue: true,
+                actual_locked: true,
+                ..focused_mouse()
+            },
+            PointerLockInput {
+                release_requested: true,
+                actual_locked: true,
+                ..focused_mouse()
+            },
+            PointerLockInput {
+                actual_locked: false,
+                ..focused_mouse()
+            },
+        ] {
+            let step = step_pointer_lock(locked, input);
+            assert!(!step.state.engaged, "{input:?}");
+            assert!(step.request_unlock);
+            assert!(!step.captured_look);
+        }
+    }
+
+    #[test]
+    fn unlocked_drag_look_works_and_a_rejected_lock_does_not_stick() {
+        assert!(unlocked_drag_look(true, false, false, false));
+        assert!(unlocked_drag_look(false, true, true, false));
+        assert!(!unlocked_drag_look(true, false, true, false));
+
+        let requested = step_pointer_lock(
+            PointerLockState::default(),
+            PointerLockInput {
+                viewport_mouse_click: true,
+                ..focused_mouse()
+            },
+        );
+        let mut state = requested.state;
+        while state.confirm_grace > 0 {
+            let waiting = step_pointer_lock(
+                state,
+                PointerLockInput {
+                    actual_locked: false,
+                    ..focused_mouse()
+                },
+            );
+            assert!(waiting.state.engaged);
+            assert!(!waiting.captured_look);
+            state = waiting.state;
+        }
+        let rejected = step_pointer_lock(
+            state,
+            PointerLockInput {
+                actual_locked: false,
+                ..focused_mouse()
+            },
+        );
+        assert!(!rejected.state.engaged);
+        assert!(rejected.request_unlock);
     }
 }
