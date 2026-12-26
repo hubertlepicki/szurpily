@@ -143,6 +143,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
                 Ok(vec![(arch_showcase_preset(), output_path.clone())])
             } else if preset_id == "waterfront-pier" {
                 Ok(vec![(waterfront_pier_preset(), output_path.clone())])
+            } else if preset_id == "smithy-closeup" {
+                Ok(vec![(smithy_closeup_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -179,6 +181,19 @@ pub fn waterfront_pier_preset() -> CameraPreset {
         target_map: szurpily_domain::coordinates::MapPoint::new(-6.0, -24.0),
         target_height_above_datum_m: 1.5,
         fov_degrees: 54.0,
+    }
+}
+
+pub fn smithy_closeup_preset() -> CameraPreset {
+    CameraPreset {
+        id: "smithy-closeup",
+        filename: "smithy-closeup.png",
+        label: "Targowisko Blacksmith Smithy Interior",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(-77.5, 22.8),
+        eye_height_above_datum_m: 18.8,
+        target_map: szurpily_domain::coordinates::MapPoint::new(-72.0, 26.0),
+        target_height_above_datum_m: 18.0,
+        fov_degrees: 52.0,
     }
 }
 
@@ -232,6 +247,17 @@ mod tests {
         let jobs = resolve_capture_jobs(&cfg.mode).unwrap();
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].0.id, "skeleton");
+
+        let smithy_cfg = parse_args([
+            "szurpily-app",
+            "--capture-preset",
+            "smithy-closeup",
+            "--out",
+            "qa_output/smithy.png",
+        ])
+        .unwrap();
+        let smithy_jobs = resolve_capture_jobs(&smithy_cfg.mode).unwrap();
+        assert_eq!(smithy_jobs[0].0.id, "smithy-closeup");
     }
 
     #[test]

@@ -149,6 +149,13 @@ pub enum NpcBehavior {
         facing_yaw: f32,
         work_kind: WorkKind,
     },
+    IndoorWorkLoop {
+        building_id: &'static str,
+        station: MapPoint,
+        floor_y: f32,
+        facing_yaw: f32,
+        work_kind: WorkKind,
+    },
     PatrolLoop {
         waypoints: Vec<MapPoint>,
         speed_m_s: f32,
@@ -224,6 +231,31 @@ pub fn resolve_npc_override(assets_dir: &Path, role: NpcRole) -> Option<String> 
 
 pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let default_bay = [0.36, 0.22, 0.13];
+    let settlement = crate::settlement::plan_settlement(sampler);
+
+    // Derive exact smithy interior floor elevation & world coordinates for Gintaras and his helper
+    let smithy = settlement
+        .buildings
+        .iter()
+        .find(|b| b.id == "targowisko-smithy")
+        .expect("targowisko-smithy must exist");
+    let smithy_seat = crate::architecture::compute_foundation_seat(
+        sampler,
+        smithy.center,
+        smithy.kind.spec(),
+        smithy.yaw_rad,
+    );
+    let smithy_floor_y = smithy_seat.floor_y + 0.02;
+    let smithy_local_to_map = |lx: f32, lz: f32| {
+        crate::architecture::building_local_to_map(smithy.center, smithy.yaw_rad, lx, lz)
+    };
+    // Stand at (0.60, 0.94) facing straight along smithy -Z so Gintaras's right arm (-0.26 NPC X -> +0.26 smithy X)
+    // aligns within 1 cm of the iron anvil center (0.85, 0.35) at the bottom of the hammer strike.
+    let smith_station = smithy_local_to_map(0.60, 0.94);
+    let smith_yaw = segment_yaw(smith_station, smithy_local_to_map(0.60, 0.35));
+    let hearth_pt = smithy_local_to_map(-1.35, -0.78);
+    let helper_station = smithy_local_to_map(-1.35, 0.58);
+    let helper_yaw = segment_yaw(helper_station, hearth_pt);
 
     let mut npcs = vec![
         // =========================================================================
@@ -249,9 +281,11 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
                 has_beard: true,
                 carried_item: CarriedItem::BlacksmithHammer,
             },
-            behavior: NpcBehavior::WorkLoop {
-                station: MapPoint::new(-76.2, 26.8),
-                facing_yaw: 1.55,
+            behavior: NpcBehavior::IndoorWorkLoop {
+                building_id: "targowisko-smithy",
+                station: smith_station,
+                floor_y: smithy_floor_y,
+                facing_yaw: smith_yaw,
                 work_kind: WorkKind::HammeringAnvil,
             },
             mounted: false,
@@ -1564,7 +1598,6 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     // 7. WALL & WATCHTOWER GUARDS (Góra Zamkowa Lower & Upper Galleries, Watchtowers, Site 12)
     // =========================================================================
     let hillfort = crate::hillfort::plan_hillfort();
-    let settlement = crate::settlement::plan_settlement(sampler);
     let marks = crate::coordinates::landmarks();
 
     let span_lerp = |s: &crate::hillfort::RampartSpan, t: f32| {
@@ -1996,7 +2029,40 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
         });
     }
 
-    // 8 children doing daily village chores (carrying baskets, feeding chickens, fetching water/firewood)
+    // Smithy bellows boy stationed cleanly inside the smithy pavilion beside the glowing forge hearth
+    npcs.push(NpcActor {
+        id: "child-chore-smithy-helper",
+        display_name: "Kęstis (Smithy Bellows Boy)",
+        role: NpcRole::Child,
+        faction: NpcFaction::Yotvingian,
+        district: "Targowisko Market & Craft Quarter",
+        dialogue: DialogueHook {
+            topic_id: "village_children_chores_1270",
+            interaction_radius_m: 3.0,
+            greeting_hint: "Pumping the leather bellows to keep Gintaras's charcoal glowing white-hot.",
+        },
+        attire: PeriodAttire {
+            tunic_rgb: [0.36, 0.31, 0.25],
+            cloak_rgb: None,
+            trousers_rgb: [0.30, 0.26, 0.21],
+            headgear: HeadgearKind::BareHead,
+            has_mail_hauberk: false,
+            has_beard: false,
+            carried_item: CarriedItem::None,
+        },
+        behavior: NpcBehavior::IndoorWorkLoop {
+            building_id: "targowisko-smithy",
+            station: helper_station,
+            floor_y: smithy_floor_y,
+            facing_yaw: helper_yaw,
+            work_kind: WorkKind::ChildChores,
+        },
+        mounted: false,
+        horse_coat_rgb: default_bay,
+        phase_offset: 1.74,
+    });
+
+    // 7 outdoor children doing daily village chores (carrying baskets, feeding chickens, fetching water)
     let chore_work_children: &[(&'static str, &'static str, &'static str, MapPoint, f32, [f32; 3], HeadgearKind, CarriedItem, f32)] = &[
         (
             "child-chore-chickens-mkt",
@@ -2008,17 +2074,6 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
             HeadgearKind::LinenHeadscarf,
             CarriedItem::WovenBasket,
             0.31,
-        ),
-        (
-            "child-chore-smithy-helper",
-            "Kęstis (Smithy Bellows Boy)",
-            "Targowisko Market & Craft Quarter",
-            MapPoint::new(-78.5, 24.5),
-            1.15,
-            [0.36, 0.31, 0.25],
-            HeadgearKind::BareHead,
-            CarriedItem::None,
-            1.74,
         ),
         (
             "child-chore-potter-clay",
@@ -2349,6 +2404,16 @@ mod tests {
                         );
                     }
                 }
+                NpcBehavior::IndoorWorkLoop {
+                    station, floor_y, ..
+                } => {
+                    assert!(
+                        *floor_y >= sampler.world_y(*station) - 0.1,
+                        "indoor NPC {} floor_y ({floor_y:.2}) sits below ground ({:.2})",
+                        npc.id,
+                        sampler.world_y(*station)
+                    );
+                }
                 NpcBehavior::PatrolLoop {
                     waypoints,
                     speed_m_s,
@@ -2574,6 +2639,47 @@ mod tests {
             match &npc.behavior {
                 NpcBehavior::WorkLoop { station, .. } => {
                     check_land_clear(&mut collisions, npc.id, npc.mounted, *station)
+                }
+                NpcBehavior::IndoorWorkLoop {
+                    building_id,
+                    station,
+                    floor_y,
+                    ..
+                } => {
+                    let Some(host) = settlement.buildings.iter().find(|b| b.id == *building_id)
+                    else {
+                        collisions.push(format!(
+                            "Indoor NPC {} references missing building {building_id}",
+                            npc.id
+                        ));
+                        continue;
+                    };
+                    let spec = host.kind.spec();
+                    let seat = crate::architecture::compute_foundation_seat(
+                        &sampler,
+                        host.center,
+                        spec,
+                        host.yaw_rad,
+                    );
+                    if (*floor_y - (seat.floor_y + 0.02)).abs() > 0.02 {
+                        collisions.push(format!(
+                            "Indoor NPC {} floor_y {floor_y:.2} != building {building_id} floor {:.2}",
+                            npc.id,
+                            seat.floor_y + 0.02
+                        ));
+                    }
+                    if !point_inside_obb(
+                        *station,
+                        host.center,
+                        host.yaw_rad,
+                        spec.width_m - 1.0,
+                        spec.depth_m - 1.0,
+                    ) {
+                        collisions.push(format!(
+                            "Indoor NPC {} at ({:.1},{:.1}) is outside building {building_id}",
+                            npc.id, station.east_m, station.north_m
+                        ));
+                    }
                 }
                 NpcBehavior::PatrolLoop { waypoints, .. } => {
                     for i in 0..waypoints.len() {
@@ -2818,6 +2924,121 @@ mod tests {
                 child.id
             );
         }
+    }
+
+    #[test]
+    fn blacksmith_and_helper_work_inside_smithy_facing_anvil_and_hearth() {
+        let sampler = load_sampler();
+        let settlement = crate::settlement::plan_settlement(&sampler);
+        let npcs = plan_npcs(&sampler);
+
+        let smithy = settlement
+            .buildings
+            .iter()
+            .find(|b| b.id == "targowisko-smithy")
+            .expect("targowisko-smithy must exist");
+        let seat = crate::architecture::compute_foundation_seat(
+            &sampler,
+            smithy.center,
+            smithy.kind.spec(),
+            smithy.yaw_rad,
+        );
+
+        let local_to_map = |lx: f32, lz: f32| {
+            crate::architecture::building_local_to_map(smithy.center, smithy.yaw_rad, lx, lz)
+        };
+        let anvil_pt = local_to_map(0.85, 0.35);
+        let hearth_pt = local_to_map(-1.35, -0.78);
+        let tub_pt = local_to_map(1.85, -0.45);
+        let posts = [
+            local_to_map(-3.1, -2.1),
+            local_to_map(0.0, -2.1),
+            local_to_map(3.1, -2.1),
+            local_to_map(-3.1, 2.1),
+            local_to_map(0.0, 2.1),
+            local_to_map(3.1, 2.1),
+        ];
+
+        let smith = npcs
+            .iter()
+            .find(|n| n.id == "gintaras-blacksmith")
+            .expect("gintaras-blacksmith must exist");
+        let NpcBehavior::IndoorWorkLoop {
+            building_id,
+            station: smith_pt,
+            floor_y: smith_y,
+            facing_yaw: smith_yaw,
+            work_kind,
+        } = smith.behavior
+        else {
+            panic!(
+                "gintaras-blacksmith must use IndoorWorkLoop inside targowisko-smithy, got {:?}",
+                smith.behavior
+            );
+        };
+        assert_eq!(building_id, "targowisko-smithy");
+        assert_eq!(work_kind, WorkKind::HammeringAnvil);
+        assert!(
+            (smith_y - (seat.floor_y + 0.02)).abs() < 0.01,
+            "blacksmith floor_y {smith_y:.2} must match smithy pad {:.2}",
+            seat.floor_y + 0.02
+        );
+        let anvil_dist = smith_pt.distance_to(anvil_pt);
+        assert!(
+            (0.45..=0.80).contains(&anvil_dist),
+            "blacksmith must stand within hammer reach (0.45..=0.80m) of anvil, got {anvil_dist:.2}m"
+        );
+        let to_anvil_e = anvil_pt.east_m - smith_pt.east_m;
+        let to_anvil_z = -(anvil_pt.north_m - smith_pt.north_m);
+        let to_len = to_anvil_e.hypot(to_anvil_z).max(1e-4);
+        let dot = smith_yaw.sin() * (to_anvil_e / to_len) + smith_yaw.cos() * (to_anvil_z / to_len);
+        assert!(
+            dot > 0.85,
+            "blacksmith must face the iron anvil (dot={dot:.2})"
+        );
+
+        let helper = npcs
+            .iter()
+            .find(|n| n.id == "child-chore-smithy-helper")
+            .expect("child-chore-smithy-helper must exist");
+        let NpcBehavior::IndoorWorkLoop {
+            building_id: h_bld,
+            station: helper_pt,
+            floor_y: helper_y,
+            facing_yaw: helper_yaw,
+            ..
+        } = helper.behavior
+        else {
+            panic!("smithy bellows helper must work inside targowisko-smithy");
+        };
+        assert_eq!(h_bld, "targowisko-smithy");
+        assert!((helper_y - (seat.floor_y + 0.02)).abs() < 0.01);
+        assert!(
+            helper_pt.distance_to(smith_pt) >= 1.5,
+            "smithy helper must stay clear of blacksmith"
+        );
+        assert!(
+            helper_pt.distance_to(hearth_pt) >= 1.15,
+            "smithy helper must stand clear of the stone forge hearth box"
+        );
+        for &npc_pt in &[smith_pt, helper_pt] {
+            assert!(
+                npc_pt.distance_to(tub_pt) >= 0.85,
+                "smithy NPC at {npc_pt:?} clips water quenching tub"
+            );
+            for post in posts {
+                assert!(
+                    npc_pt.distance_to(post) >= 0.65,
+                    "smithy NPC at {npc_pt:?} clips pavilion post at {post:?}"
+                );
+            }
+        }
+        let to_h_e = hearth_pt.east_m - helper_pt.east_m;
+        let to_h_z = -(hearth_pt.north_m - helper_pt.north_m);
+        let to_h_len = to_h_e.hypot(to_h_z).max(1e-4);
+        let h_dot =
+            helper_yaw.sin() * (to_h_e / to_h_len) + helper_yaw.cos() * (to_h_z / to_h_len);
+        assert!(h_dot > 0.85, "smithy helper must face the forge hearth (dot={h_dot:.2})");
     }
 
     #[test]
