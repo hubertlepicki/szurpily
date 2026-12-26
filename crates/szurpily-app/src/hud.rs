@@ -12,33 +12,50 @@ use szurpily_domain::{
     controls::rising_edge,
     coordinates::{WorldPoint, world_to_map},
     i18n::{Language, ui_strings},
+    lore::zone_lore,
     props::zone_id_at,
 };
 
-use crate::{camera::ExplorerCamera, terrain_builder::TerrainResource};
+use crate::{
+    camera::ExplorerCamera,
+    minimap::{
+        MinimapBody, MinimapSourcePlans, build_minimap_image, build_player_arrow_image,
+        spawn_minimap_panel,
+    },
+    terrain_builder::TerrainResource,
+};
 
 /// Active UI language resource (defaults to Polish; toggleable via `PL | EN` HUD button or `L` key).
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct ActiveLanguage(pub Language);
 
-const PANEL_BG: Color = Color::srgba(0.08, 0.07, 0.06, 0.72);
-const BTN_IDLE_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.72);
-const BTN_HOVER_BG: Color = Color::srgba(0.18, 0.16, 0.13, 0.84);
-const BTN_PRESSED_BG: Color = Color::srgba(0.68, 0.54, 0.26, 0.86);
-const BTN_BORDER: Color = Color::srgba(0.88, 0.76, 0.48, 0.34);
+pub const PANEL_BG: Color = Color::srgba(0.08, 0.07, 0.06, 0.74);
+pub const BTN_IDLE_BG: Color = Color::srgba(0.09, 0.08, 0.07, 0.74);
+const BTN_HOVER_BG: Color = Color::srgba(0.18, 0.16, 0.13, 0.86);
+const BTN_PRESSED_BG: Color = Color::srgba(0.68, 0.54, 0.26, 0.88);
+pub const BTN_BORDER: Color = Color::srgba(0.88, 0.76, 0.48, 0.36);
+const LORE_ACCENT: Color = Color::srgba(0.90, 0.74, 0.38, 0.88);
 
 #[derive(Component)]
 pub struct HudOverlayRoot;
 
+#[derive(Component)]
+pub struct AreaLoreBodyNode;
+
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HudTextSlot {
     Title,
-    Zone,
     Mode,
     ControlsLegend,
     JumpBtn,
     FlyBtn,
     LangBtn,
+    AreaLoreTitle,
+    AreaLoreBody,
+    AreaLoreSource,
+    AreaLoreToggleBtn,
+    MinimapTitle,
+    MinimapToggleBtn,
 }
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,11 +67,16 @@ pub enum TouchControlAction {
     Jump,
     ToggleFly,
     ToggleLanguage,
+    ToggleAreaInfo,
+    ToggleMinimap,
 }
 
 impl TouchControlAction {
     const fn is_one_shot_toggle(self) -> bool {
-        matches!(self, Self::ToggleFly | Self::ToggleLanguage)
+        matches!(
+            self,
+            Self::ToggleFly | Self::ToggleLanguage | Self::ToggleAreaInfo | Self::ToggleMinimap
+        )
     }
 }
 
@@ -69,6 +91,8 @@ pub struct VirtualControlsState {
     pub jump_just_pressed: bool,
     pub toggle_fly_just_pressed: bool,
     pub toggle_lang_just_pressed: bool,
+    pub toggle_info_just_pressed: bool,
+    pub toggle_map_just_pressed: bool,
     /// Latched true when Left Mouse Button was pressed while over a HUD button; held until release.
     pub mouse_captured_by_ui: bool,
     /// Specific HUD button where the current LMB press began (prevents cross-button/re-entry misfires).
@@ -78,6 +102,8 @@ pub struct VirtualControlsState {
     prev_jump_held: bool,
     prev_fly_held: bool,
     prev_lang_held: bool,
+    prev_info_held: bool,
+    prev_map_held: bool,
 }
 
 impl VirtualControlsState {
@@ -120,7 +146,10 @@ pub fn setup_explorer_hud(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
+    terrain: Res<TerrainResource>,
+    plans: Res<MinimapSourcePlans>,
     lang: Res<ActiveLanguage>,
+    primary_window: Query<&Window, With<PrimaryWindow>>,
 ) {
     // Load full-Latin Noto Sans so Polish diacritics (ą ć ę ł ń ó ś ź ż) render cleanly in HUD.
     let font: Handle<Font> = asset_server.load("fonts/NotoSans-Regular.ttf");
@@ -128,7 +157,19 @@ pub fn setup_explorer_hud(
     let icon_down = images.add(build_arrow_icon_image(ArrowDir::Down));
     let icon_left = images.add(build_arrow_icon_image(ArrowDir::Left));
     let icon_right = images.add(build_arrow_icon_image(ArrowDir::Right));
+    let map_image = images.add(build_minimap_image(&terrain.0, &plans));
+    let player_arrow_image = images.add(build_player_arrow_image());
     let strings = ui_strings(lang.0);
+    let win_w = primary_window
+        .single()
+        .map(|w| w.width())
+        .unwrap_or(1280.0);
+    let narrow_viewport = win_w < 780.0;
+    let col_width = if narrow_viewport {
+        (win_w - 32.0).clamp(240.0, 440.0)
+    } else {
+        485.0
+    };
 
     // Full-screen transparent HUD container (toggled together via H key)
     commands
@@ -144,64 +185,177 @@ pub fn setup_explorer_hud(
             Pickable::IGNORE,
         ))
         .with_children(|root| {
-            // 1. Top-left title + PL/EN language switch, zone, telemetry & controls card
+            // 1. Top-left column: Explorer Info Card + Prominent Source-Verified Historical Area Card
             root.spawn((
-                Name::new("Explorer HUD Info Card"),
+                Name::new("Top-Left HUD Column"),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(16.0),
                     top: Val::Px(16.0),
-                    min_width: Val::Px(540.0),
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                    width: Val::Px(col_width),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    row_gap: Val::Px(8.0),
                     ..default()
                 },
-                BackgroundColor(PANEL_BG),
+                Pickable::IGNORE,
             ))
-            .with_children(|parent| {
-                parent
-                    .spawn((
+            .with_children(|col| {
+                // 1a. Compact title + PL/EN switch + current zone + telemetry + controls legend
+                col.spawn((
+                    Name::new("Explorer HUD Info Card"),
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(4.0),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BackgroundColor(PANEL_BG),
+                ))
+                .with_children(|parent| {
+                    parent
+                        .spawn((
+                            Node {
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(14.0),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|header| {
+                            header.spawn((
+                                HudTextSlot::Title,
+                                Text::new(strings.app_title),
+                                TextFont {
+                                    font: font.clone().into(),
+                                    font_size: FontSize::Px(16.0),
+                                    ..default()
+                                },
+                                TextColor(Color::srgb(0.95, 0.87, 0.68)),
+                            ));
+                            header
+                                .spawn((
+                                    TouchControlAction::ToggleLanguage,
+                                    Node {
+                                        flex_shrink: 0.0,
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                                        ..default()
+                                    },
+                                    BorderColor::all(BTN_BORDER),
+                                    BackgroundColor(BTN_IDLE_BG),
+                                ))
+                                .with_children(|pill| {
+                                    pill.spawn((
+                                        HudTextSlot::LangBtn,
+                                        Text::new(strings.lang_badge),
+                                        TextFont {
+                                            font: font.clone().into(),
+                                            font_size: FontSize::Px(11.0),
+                                            ..default()
+                                        },
+                                        TextColor(Color::srgb(0.95, 0.87, 0.68)),
+                                        Pickable::IGNORE,
+                                    ));
+                                });
+                        });
+                    parent.spawn((
+                        HudTextSlot::Mode,
+                        Text::new(""),
+                        TextFont {
+                            font: font.clone().into(),
+                            font_size: FontSize::Px(11.5),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.76, 0.82, 0.76)),
+                    ));
+                    parent.spawn((
+                        HudTextSlot::ControlsLegend,
+                        Text::new(strings.controls_legend),
+                        TextFont {
+                            font: font.clone().into(),
+                            font_size: FontSize::Px(10.5),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.68, 0.67, 0.64)),
+                    ));
+                });
+
+                // 1b. Prominent Source-Verified Historical Area Description Card (collapsible via I)
+                col.spawn((
+                    Name::new("Historical Area Description Card"),
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(5.0),
+                        border: UiRect {
+                            left: Val::Px(3.0),
+                            right: Val::Px(1.0),
+                            top: Val::Px(1.0),
+                            bottom: Val::Px(1.0),
+                        },
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BorderColor {
+                        left: LORE_ACCENT,
+                        right: BTN_BORDER,
+                        top: BTN_BORDER,
+                        bottom: BTN_BORDER,
+                    },
+                    BackgroundColor(Color::srgba(0.08, 0.07, 0.05, 0.80)),
+                ))
+                .with_children(|card| {
+                    card.spawn((
                         Node {
                             flex_direction: FlexDirection::Row,
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(14.0),
+                            column_gap: Val::Px(10.0),
                             ..default()
                         },
                         Pickable::IGNORE,
                     ))
                     .with_children(|header| {
                         header.spawn((
-                            HudTextSlot::Title,
-                            Text::new(strings.app_title),
+                            HudTextSlot::AreaLoreTitle,
+                            Text::new(""),
                             TextFont {
                                 font: font.clone().into(),
-                                font_size: FontSize::Px(16.0),
+                                font_size: FontSize::Px(14.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.95, 0.87, 0.68)),
+                            TextColor(Color::srgb(0.97, 0.86, 0.58)),
                         ));
                         header
                             .spawn((
-                                TouchControlAction::ToggleLanguage,
+                                TouchControlAction::ToggleAreaInfo,
                                 Node {
-                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                    flex_shrink: 0.0,
+                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
                                     border: UiRect::all(Val::Px(1.0)),
-                                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                                    border_radius: BorderRadius::all(Val::Px(5.0)),
                                     ..default()
                                 },
                                 BorderColor::all(BTN_BORDER),
                                 BackgroundColor(BTN_IDLE_BG),
                             ))
-                            .with_children(|pill| {
-                                pill.spawn((
-                                    HudTextSlot::LangBtn,
-                                    Text::new(strings.lang_badge),
+                            .with_children(|btn| {
+                                btn.spawn((
+                                    HudTextSlot::AreaLoreToggleBtn,
+                                    Text::new(if narrow_viewport {
+                                        strings.info_toggle_show
+                                    } else {
+                                        strings.info_toggle_hide
+                                    }),
                                     TextFont {
                                         font: font.clone().into(),
-                                        font_size: FontSize::Px(11.5),
+                                        font_size: FontSize::Px(10.0),
                                         ..default()
                                     },
                                     TextColor(Color::srgb(0.95, 0.87, 0.68)),
@@ -209,39 +363,57 @@ pub fn setup_explorer_hud(
                                 ));
                             });
                     });
-                parent.spawn((
-                    HudTextSlot::Zone,
-                    Text::new(""),
-                    TextFont {
-                        font: font.clone().into(),
-                        font_size: FontSize::Px(14.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.94, 0.94, 0.92)),
-                ));
-                parent.spawn((
-                    HudTextSlot::Mode,
-                    Text::new(""),
-                    TextFont {
-                        font: font.clone().into(),
-                        font_size: FontSize::Px(12.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.76, 0.82, 0.76)),
-                ));
-                parent.spawn((
-                    HudTextSlot::ControlsLegend,
-                    Text::new(strings.controls_legend),
-                    TextFont {
-                        font: font.clone().into(),
-                        font_size: FontSize::Px(11.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.68, 0.67, 0.64)),
-                ));
+
+                    card.spawn((
+                        AreaLoreBodyNode,
+                        Node {
+                            display: if narrow_viewport {
+                                Display::None
+                            } else {
+                                Display::Flex
+                            },
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(4.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|body| {
+                        body.spawn((
+                            HudTextSlot::AreaLoreBody,
+                            Text::new(""),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.93, 0.91, 0.86)),
+                        ));
+                        body.spawn((
+                            HudTextSlot::AreaLoreSource,
+                            Text::new(""),
+                            TextFont {
+                                font: font.clone().into(),
+                                font_size: FontSize::Px(10.5),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.78, 0.71, 0.54)),
+                        ));
+                    });
+                });
             });
 
-            // 2. Bottom-left on-screen directional D-pad (mobile/tablet & mouse touch steering)
+            // 2. Top-right Historical Minimap Panel (toggleable via M)
+            spawn_minimap_panel(
+                root,
+                map_image,
+                player_arrow_image,
+                font.clone(),
+                lang.0,
+                narrow_viewport,
+            );
+
+            // 3. Bottom-left on-screen directional D-pad (mobile/tablet & mouse touch steering)
             root.spawn((
                 Name::new("On-Screen D-Pad"),
                 Node {
@@ -272,7 +444,7 @@ pub fn setup_explorer_hud(
                 });
             });
 
-            // 3. Bottom-right on-screen Jump & Walk/Fly action buttons
+            // 4. Bottom-right on-screen Jump & Walk/Fly action buttons
             root.spawn((
                 Name::new("On-Screen Action Buttons"),
                 Node {
@@ -406,9 +578,13 @@ pub fn update_virtual_controls_system(
         state.jump_just_pressed = false;
         state.toggle_fly_just_pressed = false;
         state.toggle_lang_just_pressed = false;
+        state.toggle_info_just_pressed = false;
+        state.toggle_map_just_pressed = false;
         state.prev_jump_held = false;
         state.prev_fly_held = false;
         state.prev_lang_held = false;
+        state.prev_info_held = false;
+        state.prev_map_held = false;
         return;
     }
 
@@ -426,7 +602,6 @@ pub fn update_virtual_controls_system(
 
     let mouse_down = mouse_buttons.pressed(MouseButton::Left);
     let mouse_just_pressed = mouse_buttons.just_pressed(MouseButton::Left);
-    // Support single-frame trackpad/mouse clicks (press + release within one frame)
     let mouse_active = mouse_down || mouse_just_pressed;
     if !mouse_active {
         state.mouse_captured_by_ui = false;
@@ -457,13 +632,14 @@ pub fn update_virtual_controls_system(
 
     let mut fly_held = false;
     let mut lang_held = false;
+    let mut info_held = false;
+    let mut map_held = false;
 
     // Second pass: evaluate held/just-tapped UI-owned pointers against each button
     for (&action, computed, ui_tf, mut bg) in &mut buttons {
         let valid = !computed.is_empty();
         let cursor_over = valid && cursor_phys.is_some_and(|cp| computed.contains_point(*ui_tf, cp));
         let mouse_hits = if action.is_one_shot_toggle() {
-            // One-shot toggles only stay pressed while the original button owns the mouse press
             state.mouse_captured_by_ui && mouse_active && state.captured_mouse_action == Some(action)
         } else {
             state.mouse_captured_by_ui && mouse_active && cursor_over
@@ -471,7 +647,6 @@ pub fn update_virtual_controls_system(
         let mut pressed = mouse_hits;
 
         if valid {
-            // Check sustained UI-owned touches AND fast single-frame taps (Started+Ended in one frame)
             for touch in touches.iter().chain(touches.iter_just_pressed()) {
                 if state.is_ui_touch(touch.id()) {
                     let tp = touch.position() * scale_factor;
@@ -492,6 +667,8 @@ pub fn update_virtual_controls_system(
                 TouchControlAction::Jump => state.jump_held = true,
                 TouchControlAction::ToggleFly => fly_held = true,
                 TouchControlAction::ToggleLanguage => lang_held = true,
+                TouchControlAction::ToggleAreaInfo => info_held = true,
+                TouchControlAction::ToggleMinimap => map_held = true,
             }
             BackgroundColor(BTN_PRESSED_BG)
         } else if cursor_over && !mouse_down {
@@ -510,9 +687,13 @@ pub fn update_virtual_controls_system(
     state.jump_just_pressed = rising_edge(state.prev_jump_held, state.jump_held);
     state.toggle_fly_just_pressed = rising_edge(state.prev_fly_held, fly_held);
     state.toggle_lang_just_pressed = rising_edge(state.prev_lang_held, lang_held);
+    state.toggle_info_just_pressed = rising_edge(state.prev_info_held, info_held);
+    state.toggle_map_just_pressed = rising_edge(state.prev_map_held, map_held);
     state.prev_jump_held = state.jump_held;
     state.prev_fly_held = fly_held;
     state.prev_lang_held = lang_held;
+    state.prev_info_held = info_held;
+    state.prev_map_held = map_held;
 }
 
 #[derive(SystemParam)]
@@ -525,15 +706,22 @@ pub struct HudUpdateParams<'w, 's> {
     primary_window: Query<'w, 's, &'static mut Window, With<PrimaryWindow>>,
 }
 
+#[derive(SystemParam)]
+pub struct HudPanels<'w, 's> {
+    root: Query<'w, 's, &'static mut Visibility, With<HudOverlayRoot>>,
+    lore_body: Query<'w, 's, &'static mut Node, (With<AreaLoreBodyNode>, Without<MinimapBody>)>,
+    map_body: Query<'w, 's, &'static Node, (With<MinimapBody>, Without<AreaLoreBodyNode>)>,
+}
+
 pub fn update_explorer_hud(
     mut params: HudUpdateParams,
     cameras: Query<(&Transform, &ExplorerCamera)>,
-    mut root: Query<&mut Visibility, With<HudOverlayRoot>>,
+    mut panels: HudPanels,
     mut texts: Query<(&HudTextSlot, &mut Text)>,
     mut mode_buf: Local<String>,
 ) {
     let mut hud_hidden = false;
-    if let Ok(mut vis) = root.single_mut() {
+    if let Ok(mut vis) = panels.root.single_mut() {
         if params.keys.just_pressed(KeyCode::KeyH) {
             *vis = match *vis {
                 Visibility::Hidden => Visibility::Visible,
@@ -558,15 +746,36 @@ pub fn update_explorer_hud(
         return;
     }
 
+    if (params.keys.just_pressed(KeyCode::KeyI)
+        || params.virtual_controls.toggle_info_just_pressed)
+        && let Ok(mut lore_node) = panels.lore_body.single_mut()
+    {
+        lore_node.display = match lore_node.display {
+            Display::None => Display::Flex,
+            _ => Display::None,
+        };
+    }
+
+    let lore_collapsed = panels
+        .lore_body
+        .single()
+        .map(|n| n.display == Display::None)
+        .unwrap_or(false);
+    let map_collapsed = panels
+        .map_body
+        .single()
+        .map(|n| n.display == Display::None)
+        .unwrap_or(false);
+
     let strings = ui_strings(params.lang.0);
     let cam_info = cameras.single().ok();
-    let (zone_title, fly_label) = if let Some((tf, ctrl)) = cam_info {
+    let (zone_id, fly_label) = if let Some((tf, ctrl)) = cam_info {
         let map_pt = world_to_map(WorldPoint::new(
             tf.translation.x,
             tf.translation.y,
             tf.translation.z,
         ));
-        let zone = zone_id_at(&params.terrain.0, map_pt).title(params.lang.0);
+        let zid = zone_id_at(&params.terrain.0, map_pt);
         let fly = if ctrl.free_fly {
             strings.btn_walk
         } else {
@@ -590,18 +799,42 @@ pub fn update_explorer_hud(
             "{}: {mode} · {fps:.0} FPS · E {:.0}m  N {:.0}m  Y {:.1}m",
             strings.mode_label, map_pt.east_m, map_pt.north_m, tf.translation.y
         );
-        (Some(zone), fly)
+        (Some(zid), fly)
     } else {
         (None, strings.btn_fly)
     };
 
+    let lore = zone_id.map(zone_lore);
     for (&slot, mut text) in &mut texts {
         let desired = match slot {
             HudTextSlot::Title => strings.app_title,
-            HudTextSlot::Zone => match zone_title {
-                Some(z) => z,
+            HudTextSlot::AreaLoreTitle => match zone_id {
+                Some(z) => z.title(params.lang.0),
                 None => continue,
             },
+            HudTextSlot::AreaLoreBody => match lore {
+                Some(l) => l.summary(params.lang.0),
+                None => continue,
+            },
+            HudTextSlot::AreaLoreSource => match lore {
+                Some(l) => l.source(params.lang.0),
+                None => continue,
+            },
+            HudTextSlot::AreaLoreToggleBtn => {
+                if lore_collapsed {
+                    strings.info_toggle_show
+                } else {
+                    strings.info_toggle_hide
+                }
+            }
+            HudTextSlot::MinimapTitle => strings.map_title,
+            HudTextSlot::MinimapToggleBtn => {
+                if map_collapsed {
+                    strings.map_toggle_show
+                } else {
+                    strings.map_toggle_hide
+                }
+            }
             HudTextSlot::Mode => {
                 if cam_info.is_none() {
                     continue;

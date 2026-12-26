@@ -141,7 +141,7 @@ const LAKES: &[LakeSpec] = &[
     },
 ];
 
-pub fn landmarks() -> Landmarks {
+pub const fn landmarks() -> Landmarks {
     LANDMARKS
 }
 

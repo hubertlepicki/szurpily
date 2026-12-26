@@ -173,6 +173,9 @@ pub struct UiStrings {
     pub north_letter: &'static str,
     pub info_toggle_hide: &'static str,
     pub info_toggle_show: &'static str,
+    pub map_title: &'static str,
+    pub map_toggle_hide: &'static str,
+    pub map_toggle_show: &'static str,
 }
 
 pub const fn ui_strings(lang: Language) -> UiStrings {
@@ -184,7 +187,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Chód",
             mode_water: "Pływanie",
             mode_fly: "Swobodny lot",
-            controls_legend: "WASD ruch · Strzałki chód/obrót · Shift bieg · Spacja skok · F lot/chód · L język · 1-9/0 widoki · H HUD",
+            controls_legend: "WASD ruch · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
             btn_jump: "Skok",
             btn_fly: "Lot",
             btn_walk: "Chód",
@@ -192,6 +195,9 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             north_letter: "N",
             info_toggle_hide: "Ukryj [I]",
             info_toggle_show: "Opis [I]",
+            map_title: "MAPA · 1270",
+            map_toggle_hide: "Ukryj [M]",
+            map_toggle_show: "Mapa [M]",
         },
         Language::En => UiStrings {
             window_title: "Szurpiły · 1270 AD",
@@ -200,7 +206,7 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Ground Walk",
             mode_water: "Floating on Water",
             mode_fly: "Free-Fly",
-            controls_legend: "WASD move · Arrows walk/turn · Shift sprint · Space jump · F walk/fly · L lang · 1-9/0 views · H HUD",
+            controls_legend: "WASD move · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
             btn_jump: "Jump",
             btn_fly: "Fly",
             btn_walk: "Walk",
@@ -208,6 +214,9 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             north_letter: "N",
             info_toggle_hide: "Hide [I]",
             info_toggle_show: "Info [I]",
+            map_title: "MAP · 1270",
+            map_toggle_hide: "Hide [M]",
+            map_toggle_show: "Map [M]",
         },
     }
 }
@@ -280,6 +289,9 @@ mod tests {
             assert!(!s.north_letter.is_empty());
             assert!(!s.info_toggle_hide.is_empty());
             assert!(!s.info_toggle_show.is_empty());
+            assert!(!s.map_title.is_empty());
+            assert!(!s.map_toggle_hide.is_empty());
+            assert!(!s.map_toggle_show.is_empty());
         }
         assert!(ui_strings(Language::Pl).controls_legend.contains("Spacja skok"));
         assert_eq!(ui_strings(Language::Pl).btn_jump, "Skok");
