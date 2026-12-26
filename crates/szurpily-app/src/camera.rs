@@ -13,9 +13,11 @@ use bevy::{
     prelude::*,
     render::view::Tonemapping,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
 use szurpily_domain::{
     collision::WorldColliders,
-    controls::{ExplorerInput, compute_steering},
+    controls::{PhysicalKeys, VirtualAxes, build_explorer_input, compute_steering},
     coordinates::{MapPoint, WorldPoint, world_to_map},
     presets::{CameraPreset, canonical_presets},
     props::walkable_surface_y,
@@ -186,6 +188,25 @@ pub struct ExplorerInputParams<'w> {
     virtual_controls: Res<'w, VirtualControlsState>,
 }
 
+/// Desktop F11 toggles borderless fullscreen. Absent on wasm32 so the window query is not unused.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn toggle_borderless_fullscreen(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if !keys.just_pressed(KeyCode::F11) {
+        return;
+    }
+    let Ok(mut window) = windows.single_mut() else {
+        return;
+    };
+    window.mode = if matches!(window.mode, WindowMode::Windowed) {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    };
+}
+
 pub fn explorer_camera_control(
     time: Res<Time>,
     inputs: ExplorerInputParams,
@@ -203,26 +224,35 @@ pub fn explorer_camera_control(
     };
     let dt = time.delta_secs().min(0.05);
 
-    let input = ExplorerInput {
-        forward: keys.pressed(KeyCode::KeyW)
-            || keys.pressed(KeyCode::ArrowUp)
-            || virtual_controls.forward,
-        backward: keys.pressed(KeyCode::KeyS)
-            || keys.pressed(KeyCode::ArrowDown)
-            || virtual_controls.backward,
-        strafe_left: keys.pressed(KeyCode::KeyA),
-        strafe_right: keys.pressed(KeyCode::KeyD),
-        turn_left: keys.pressed(KeyCode::ArrowLeft) || virtual_controls.turn_left,
-        turn_right: keys.pressed(KeyCode::ArrowRight) || virtual_controls.turn_right,
-        ascend: keys.pressed(KeyCode::Space)
-            || keys.pressed(KeyCode::KeyE)
-            || virtual_controls.jump_held,
-        descend: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyQ),
-        sprint: keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight),
-        jump_just_pressed: keys.just_pressed(KeyCode::Space) || virtual_controls.jump_just_pressed,
-        toggle_fly_just_pressed: keys.just_pressed(KeyCode::KeyF)
-            || virtual_controls.toggle_fly_just_pressed,
-    };
+    let input = build_explorer_input(
+        &PhysicalKeys {
+            w: keys.pressed(KeyCode::KeyW),
+            a: keys.pressed(KeyCode::KeyA),
+            s: keys.pressed(KeyCode::KeyS),
+            d: keys.pressed(KeyCode::KeyD),
+            arrow_up: keys.pressed(KeyCode::ArrowUp),
+            arrow_down: keys.pressed(KeyCode::ArrowDown),
+            arrow_left: keys.pressed(KeyCode::ArrowLeft),
+            arrow_right: keys.pressed(KeyCode::ArrowRight),
+            space: keys.pressed(KeyCode::Space),
+            key_e: keys.pressed(KeyCode::KeyE),
+            key_q: keys.pressed(KeyCode::KeyQ),
+            control: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight),
+            shift: keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight),
+            space_just_pressed: keys.just_pressed(KeyCode::Space),
+            f_just_pressed: keys.just_pressed(KeyCode::KeyF),
+        },
+        &VirtualAxes {
+            forward: virtual_controls.forward,
+            backward: virtual_controls.backward,
+            strafe_left: virtual_controls.strafe_left,
+            strafe_right: virtual_controls.strafe_right,
+            ascend: virtual_controls.jump_held || virtual_controls.ascend_held,
+            descend: virtual_controls.descend_held,
+            jump_just_pressed: virtual_controls.jump_just_pressed,
+            toggle_fly_just_pressed: virtual_controls.toggle_fly_just_pressed,
+        },
+    );
 
     if input.toggle_fly_just_pressed {
         controller.free_fly = !controller.free_fly;

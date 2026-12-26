@@ -50,6 +50,8 @@ use szurpily_domain::{
 };
 
 #[cfg(not(target_arch = "wasm32"))]
+use crate::camera::toggle_borderless_fullscreen;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::{
     camera::spawn_camera_components,
     cli::{
@@ -71,8 +73,8 @@ use crate::{
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     hillfort::spawn_hillfort_and_bridge,
     hud::{
-        ActiveLanguage, VirtualControlsState, setup_explorer_hud, update_explorer_hud,
-        update_virtual_controls_system,
+        ActiveLanguage, VirtualControlsState, setup_explorer_hud, sync_hud_layout_system,
+        update_explorer_hud, update_virtual_controls_system,
     },
     minimap::{MinimapSourcePlans, update_minimap_system},
     npcs::{animate_npcs_system, spawn_medieval_npcs},
@@ -220,6 +222,7 @@ fn run_web_app() -> Result<(), String> {
         (
             generate_loaded_texture_mipmaps,
             (
+                sync_hud_layout_system,
                 update_virtual_controls_system,
                 explorer_camera_control,
                 update_minimap_system,
@@ -323,8 +326,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 (
                     generate_loaded_texture_mipmaps,
                     (
+                        sync_hud_layout_system,
                         update_virtual_controls_system,
                         explorer_camera_control,
+                        toggle_borderless_fullscreen,
                         update_minimap_system,
                         update_explorer_hud,
                     )
@@ -408,8 +413,20 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 app.insert_resource(plans)
                     .insert_resource(VirtualControlsState::default())
                     .insert_resource(ActiveLanguage(config.language))
+                    .insert_resource(crate::hud::HudViewportSize {
+                        width: config.width as f32,
+                        height: config.height as f32,
+                    })
                     .add_systems(Startup, setup_explorer_hud)
-                    .add_systems(Update, (update_minimap_system, update_explorer_hud).chain());
+                    .add_systems(
+                        Update,
+                        (
+                            sync_hud_layout_system,
+                            update_minimap_system,
+                            update_explorer_hud,
+                        )
+                            .chain(),
+                    );
             }
 
             match app.run() {

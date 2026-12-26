@@ -48,8 +48,9 @@ impl HeightGrid {
             ));
         }
         let mut samples = Vec::with_capacity(expected);
-        for chunk in bytes.chunks_exact(2) {
-            samples.push(u16::from_le_bytes([chunk[0], chunk[1]]));
+        let (chunks, _) = bytes.as_chunks::<2>();
+        for chunk in chunks {
+            samples.push(u16::from_le_bytes(*chunk));
         }
         Ok(Self {
             grid_size,

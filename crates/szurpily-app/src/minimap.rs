@@ -5,6 +5,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use szurpily_domain::{
+    controls::ResponsiveHudLayout,
     coordinates::{WorldPoint, world_to_map},
     hillfort::HillfortPlan,
     i18n::{Language, ZoneId, ui_strings},
@@ -19,14 +20,13 @@ use szurpily_domain::{
 use crate::{
     camera::ExplorerCamera,
     hud::{
-        ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudOverlayRoot, HudTextSlot, PANEL_BG,
-        TouchControlAction, VirtualControlsState,
+        ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudCollapseMemory, HudOverlayRoot, HudTextSlot,
+        MinimapDisplayPx, PANEL_BG, TouchControlAction, VirtualControlsState,
     },
     terrain_builder::TerrainResource,
 };
 
 pub const MINIMAP_TEX_SIZE: usize = 224;
-pub const MINIMAP_DISPLAY_PX: f32 = 216.0;
 const PLAYER_ARROW_PX: f32 = 18.0;
 
 /// Precomputed domain settlement & hillfort plans reused for startup minimap baking (avoids
@@ -39,6 +39,29 @@ pub struct MinimapSourcePlans {
 
 #[derive(Component)]
 pub struct MinimapBody;
+
+/// Minimap nodes resized by the shared HUD layout.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MinimapLayoutSlot {
+    Panel,
+    Header,
+    Body,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MinimapPinKind {
+    Dot,
+    Label { below: bool },
+    North,
+}
+
+/// UV pin so compact minimaps keep dots, labels, and the north badge inside the scaled body.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct MinimapPinned {
+    pub u: f32,
+    pub v: f32,
+    pub kind: MinimapPinKind,
+}
 
 #[derive(Component)]
 pub struct MinimapPlayerArrow;
@@ -118,15 +141,18 @@ pub fn spawn_minimap_panel(
     player_arrow_image: Handle<Image>,
     font: Handle<Font>,
     lang: Language,
-    start_collapsed: bool,
+    layout: &ResponsiveHudLayout,
 ) {
     let strings = ui_strings(lang);
+    let start_collapsed = layout.minimap_starts_collapsed;
+    let side = layout.minimap_side_px;
     root.spawn((
         Name::new("Historical Minimap Panel"),
+        MinimapLayoutSlot::Panel,
         Node {
             position_type: PositionType::Absolute,
-            right: Val::Px(16.0),
-            top: Val::Px(16.0),
+            right: Val::Px(layout.margin),
+            top: Val::Px(layout.margin),
             padding: UiRect::all(Val::Px(8.0)),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
@@ -141,12 +167,9 @@ pub fn spawn_minimap_panel(
         // Header row: title + clickable [M] collapse/expand pill
         panel
             .spawn((
+                MinimapLayoutSlot::Header,
                 Node {
-                    width: if start_collapsed {
-                        Val::Auto
-                    } else {
-                        Val::Px(MINIMAP_DISPLAY_PX)
-                    },
+                    width: Val::Px(if layout.compact { side.max(200.0) } else { side }),
                     flex_direction: FlexDirection::Row,
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
@@ -202,14 +225,15 @@ pub fn spawn_minimap_panel(
         panel
             .spawn((
                 MinimapBody,
+                MinimapLayoutSlot::Body,
                 Node {
                     display: if start_collapsed {
                         Display::None
                     } else {
                         Display::Flex
                     },
-                    width: Val::Px(MINIMAP_DISPLAY_PX),
-                    height: Val::Px(MINIMAP_DISPLAY_PX),
+                    width: Val::Px(side),
+                    height: Val::Px(side),
                     overflow: Overflow::clip(),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(4.0)),
@@ -233,9 +257,14 @@ pub fn spawn_minimap_panel(
                 // North compass medallion pinned at top-center
                 canvas
                     .spawn((
+                        MinimapPinned {
+                            u: 0.5,
+                            v: 0.0,
+                            kind: MinimapPinKind::North,
+                        },
                         Node {
                             position_type: PositionType::Absolute,
-                            left: Val::Px(MINIMAP_DISPLAY_PX * 0.5 - 9.0),
+                            left: Val::Px(side * 0.5 - 9.0),
                             top: Val::Px(4.0),
                             width: Val::Px(18.0),
                             height: Val::Px(18.0),
@@ -265,12 +294,17 @@ pub fn spawn_minimap_panel(
                 // Historical POI pins and non-overlapping localized micro-labels
                 for poi in minimap_pois() {
                     let (u, v) = world_to_minimap_uv(poi.position);
-                    let px = u * MINIMAP_DISPLAY_PX;
-                    let py = v * MINIMAP_DISPLAY_PX;
+                    let px = u * side;
+                    let py = v * side;
                     let [r, g, b] = poi.accent_rgb;
 
                     canvas.spawn((
                         MinimapPoiDot(poi.zone),
+                        MinimapPinned {
+                            u,
+                            v,
+                            kind: MinimapPinKind::Dot,
+                        },
                         Node {
                             position_type: PositionType::Absolute,
                             left: Val::Px(px - 3.5),
@@ -287,14 +321,21 @@ pub fn spawn_minimap_panel(
                     ));
 
                     if poi.show_label {
-                        let label_x = (px - 22.0).clamp(4.0, MINIMAP_DISPLAY_PX - 56.0);
+                        let label_x = (px - 22.0).clamp(4.0, side - 56.0);
                         let label_y = if poi.label_below {
-                            (py + 5.0).min(MINIMAP_DISPLAY_PX - 16.0)
+                            (py + 5.0).min(side - 16.0)
                         } else {
                             (py - 17.0).max(22.0)
                         };
                         canvas
                             .spawn((
+                                MinimapPinned {
+                                    u,
+                                    v,
+                                    kind: MinimapPinKind::Label {
+                                        below: poi.label_below,
+                                    },
+                                },
                                 Node {
                                     position_type: PositionType::Absolute,
                                     left: Val::Px(label_x),
@@ -328,8 +369,8 @@ pub fn spawn_minimap_panel(
                     ImageNode::new(player_arrow_image),
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(MINIMAP_DISPLAY_PX * 0.5 - PLAYER_ARROW_PX * 0.5),
-                        top: Val::Px(MINIMAP_DISPLAY_PX * 0.5 - PLAYER_ARROW_PX * 0.5),
+                        left: Val::Px(side * 0.5 - PLAYER_ARROW_PX * 0.5),
+                        top: Val::Px(side * 0.5 - PLAYER_ARROW_PX * 0.5),
                         width: Val::Px(PLAYER_ARROW_PX),
                         height: Val::Px(PLAYER_ARROW_PX),
                         ..default()
@@ -347,24 +388,51 @@ pub struct MinimapInputs<'w> {
     terrain: Res<'w, TerrainResource>,
     virtual_controls: Res<'w, VirtualControlsState>,
     lang: Res<'w, ActiveLanguage>,
+    metrics: Res<'w, MinimapDisplayPx>,
+    collapse: ResMut<'w, HudCollapseMemory>,
 }
 
 #[derive(SystemParam)]
 pub struct MinimapStateCache<'s> {
     last_lang: Local<'s, Option<Language>>,
-    last_arrow: Local<'s, Option<(f32, f32, f32)>>,
+    last_arrow: Local<'s, Option<(f32, f32, f32, f32)>>,
+    last_side: Local<'s, f32>,
 }
+
+type MapBodyNodes<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<MinimapBody>,
+        Without<MinimapPlayerArrow>,
+        Without<MinimapPinned>,
+    ),
+>;
+type ArrowNodes<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Node, &'static mut UiTransform),
+    (With<MinimapPlayerArrow>, Without<MinimapPinned>),
+>;
+type PinNodes<'w, 's> = Query<
+    'w,
+    's,
+    (&'static MinimapPinned, &'static mut Node),
+    (Without<MinimapBody>, Without<MinimapPlayerArrow>),
+>;
 
 #[derive(SystemParam)]
 pub struct MinimapQueries<'w, 's> {
-    map_body: Query<'w, 's, &'static mut Node, (With<MinimapBody>, Without<MinimapPlayerArrow>)>,
-    arrow: Query<'w, 's, (&'static mut Node, &'static mut UiTransform), With<MinimapPlayerArrow>>,
+    map_body: MapBodyNodes<'w, 's>,
+    arrow: ArrowNodes<'w, 's>,
     labels: Query<'w, 's, (&'static MinimapPoiLabel, &'static mut Text)>,
     dots: Query<'w, 's, (&'static MinimapPoiDot, &'static mut BorderColor)>,
+    pins: PinNodes<'w, 's>,
 }
 
 pub fn update_minimap_system(
-    inputs: MinimapInputs,
+    mut inputs: MinimapInputs,
     cameras: Query<&Transform, With<ExplorerCamera>>,
     root_vis: Query<&Visibility, With<HudOverlayRoot>>,
     mut ui: MinimapQueries,
@@ -378,6 +446,35 @@ pub fn update_minimap_system(
         return;
     }
 
+    let side = inputs.metrics.0;
+    if (*cache.last_side - side).abs() > 0.5 {
+        for (pin, mut node) in &mut ui.pins {
+            let (left, top) = match pin.kind {
+                MinimapPinKind::North => (side * 0.5 - 9.0, 4.0),
+                MinimapPinKind::Dot => (pin.u * side - 3.5, pin.v * side - 3.5),
+                MinimapPinKind::Label { below } => {
+                    let px = pin.u * side;
+                    let py = pin.v * side;
+                    let label_x = (px - 22.0).clamp(4.0, side - 56.0);
+                    let label_y = if below {
+                        (py + 5.0).min(side - 16.0)
+                    } else {
+                        (py - 17.0).max(22.0)
+                    };
+                    (label_x, label_y)
+                }
+            };
+            if node.left != Val::Px(left) {
+                node.left = Val::Px(left);
+            }
+            if node.top != Val::Px(top) {
+                node.top = Val::Px(top);
+            }
+        }
+        *cache.last_side = side;
+        *cache.last_arrow = None;
+    }
+
     let mut collapsed = false;
     if let Ok(mut node) = ui.map_body.single_mut() {
         if inputs.keys.just_pressed(KeyCode::KeyM)
@@ -387,6 +484,7 @@ pub fn update_minimap_system(
                 Display::None => Display::Flex,
                 _ => Display::None,
             };
+            inputs.collapse.map_collapsed = Some(node.display == Display::None);
         }
         collapsed = node.display == Display::None;
     }
@@ -416,13 +514,16 @@ pub fn update_minimap_system(
     ));
     let (u, v) = world_to_minimap_uv(map_pt);
     let fwd = cam_tf.forward();
-    let left_px = u * MINIMAP_DISPLAY_PX - PLAYER_ARROW_PX * 0.5;
-    let top_px = v * MINIMAP_DISPLAY_PX - PLAYER_ARROW_PX * 0.5;
+    let left_px = u * side - PLAYER_ARROW_PX * 0.5;
+    let top_px = v * side - PLAYER_ARROW_PX * 0.5;
     let angle = heading_to_minimap_rotation_rad(fwd.x, -fwd.z);
 
     let moved = match *cache.last_arrow {
-        Some((pl, pt, pa)) => {
-            (left_px - pl).abs() > 0.05 || (top_px - pt).abs() > 0.05 || (angle - pa).abs() > 1e-4
+        Some((pl, pt, pa, ps)) => {
+            (left_px - pl).abs() > 0.05
+                || (top_px - pt).abs() > 0.05
+                || (angle - pa).abs() > 1e-4
+                || (side - ps).abs() > 0.5
         }
         None => true,
     };
@@ -430,7 +531,7 @@ pub fn update_minimap_system(
         arrow_node.left = Val::Px(left_px);
         arrow_node.top = Val::Px(top_px);
         ui_tf.rotation = Rot2::radians(angle);
-        *cache.last_arrow = Some((left_px, top_px, angle));
+        *cache.last_arrow = Some((left_px, top_px, angle, side));
     }
 
     let active_zone = zone_id_at(&inputs.terrain.0, map_pt);

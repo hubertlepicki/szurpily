@@ -218,6 +218,7 @@ impl MetricMeshBuilder {
     }
 
     /// Adds a battered (trapezoidal) plinth or earthen glacis prism from bottom rectangle to top rectangle.
+    #[allow(clippy::too_many_arguments)]
     pub fn add_frustum_box(
         &mut self,
         bottom_center: Vec3,

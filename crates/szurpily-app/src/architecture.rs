@@ -263,6 +263,7 @@ fn spawn_parts(
 }
 
 /// Spawns a high-detail Yotvingian horizontal notched-log house (`LogHouse`, `NobleHall`, `GarrisonHall`).
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_log_dwelling(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
