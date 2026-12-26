@@ -7,6 +7,7 @@ use bevy::{
 };
 use bevy::{
     camera::Exposure,
+    ecs::system::SystemParam,
     input::mouse::AccumulatedMouseMotion,
     pbr::{DistanceFog, FogFalloff},
     prelude::*,
@@ -14,12 +15,13 @@ use bevy::{
 };
 use szurpily_domain::{
     collision::WorldColliders,
+    controls::{ExplorerInput, compute_steering},
     coordinates::{MapPoint, WorldPoint, world_to_map},
     presets::{CameraPreset, canonical_presets},
     props::walkable_surface_y,
 };
 
-use crate::terrain_builder::TerrainResource;
+use crate::{hud::VirtualControlsState, terrain_builder::TerrainResource};
 
 const PLAYER_EYE_HEIGHT_M: f32 = 1.72;
 const PLAYER_COLLISION_RADIUS_M: f32 = 0.42;
@@ -40,6 +42,7 @@ pub struct ExplorerCamera {
     pub vertical_vel: f32,
     pub grounded: bool,
     pub in_water: bool,
+    pub look_touch_id: Option<u64>,
 }
 
 impl Default for ExplorerCamera {
@@ -54,6 +57,7 @@ impl Default for ExplorerCamera {
             vertical_vel: 0.0,
             grounded: true,
             in_water: false,
+            look_touch_id: None,
         }
     }
 }
@@ -173,21 +177,54 @@ pub fn spawn_web_camera_components(
     )
 }
 
+#[derive(SystemParam)]
+pub struct ExplorerInputParams<'w> {
+    keys: Res<'w, ButtonInput<KeyCode>>,
+    mouse_buttons: Res<'w, ButtonInput<MouseButton>>,
+    mouse_motion: Res<'w, AccumulatedMouseMotion>,
+    touches: Res<'w, Touches>,
+    virtual_controls: Res<'w, VirtualControlsState>,
+}
+
 pub fn explorer_camera_control(
     time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
-    mouse_motion: Res<AccumulatedMouseMotion>,
+    inputs: ExplorerInputParams,
     terrain: Res<TerrainResource>,
     colliders: Res<WorldCollidersResource>,
     mut cameras: Query<(&mut Transform, &mut Projection, &mut ExplorerCamera)>,
 ) {
+    let keys = &inputs.keys;
+    let mouse_buttons = &inputs.mouse_buttons;
+    let mouse_motion = &inputs.mouse_motion;
+    let touches = &inputs.touches;
+    let virtual_controls = &inputs.virtual_controls;
     let Ok((mut transform, mut projection, mut controller)) = cameras.single_mut() else {
         return;
     };
     let dt = time.delta_secs().min(0.05);
 
-    if keys.just_pressed(KeyCode::KeyF) {
+    let input = ExplorerInput {
+        forward: keys.pressed(KeyCode::KeyW)
+            || keys.pressed(KeyCode::ArrowUp)
+            || virtual_controls.forward,
+        backward: keys.pressed(KeyCode::KeyS)
+            || keys.pressed(KeyCode::ArrowDown)
+            || virtual_controls.backward,
+        strafe_left: keys.pressed(KeyCode::KeyA),
+        strafe_right: keys.pressed(KeyCode::KeyD),
+        turn_left: keys.pressed(KeyCode::ArrowLeft) || virtual_controls.turn_left,
+        turn_right: keys.pressed(KeyCode::ArrowRight) || virtual_controls.turn_right,
+        ascend: keys.pressed(KeyCode::Space)
+            || keys.pressed(KeyCode::KeyE)
+            || virtual_controls.jump_held,
+        descend: keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyQ),
+        sprint: keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight),
+        jump_just_pressed: keys.just_pressed(KeyCode::Space) || virtual_controls.jump_just_pressed,
+        toggle_fly_just_pressed: keys.just_pressed(KeyCode::KeyF)
+            || virtual_controls.toggle_fly_just_pressed,
+    };
+
+    if input.toggle_fly_just_pressed {
         controller.free_fly = !controller.free_fly;
         controller.vertical_vel = 0.0;
         controller.grounded = false;
@@ -239,17 +276,55 @@ pub fn explorer_camera_control(
         }
     }
 
-    if mouse_buttons.pressed(MouseButton::Right) || mouse_buttons.pressed(MouseButton::Left) {
+    // 1. Arrow-key / virtual D-pad yaw turning
+    let steering = compute_steering(&input, dt);
+    let mut rotation_changed = false;
+    if steering.yaw_delta_rad != 0.0 {
+        controller.yaw += steering.yaw_delta_rad;
+        rotation_changed = true;
+    }
+
+    // 2. Mouse-drag look (ignored whenever LMB press originated on a HUD button)
+    let rmb_drag = mouse_buttons.pressed(MouseButton::Right);
+    let lmb_canvas_drag =
+        mouse_buttons.pressed(MouseButton::Left) && !virtual_controls.mouse_captured_by_ui;
+    if rmb_drag || lmb_canvas_drag {
         let delta = mouse_motion.delta;
         if delta != Vec2::ZERO {
             controller.yaw -= delta.x * 0.003;
             controller.pitch = (controller.pitch - delta.y * 0.003).clamp(-1.52, 1.52);
-            transform.rotation =
-                Quat::from_euler(EulerRot::YXZ, controller.yaw, controller.pitch, 0.0);
+            rotation_changed = true;
         }
     }
 
-    let mut movement = Vec3::ZERO;
+    // 3. Multi-touch drag look on canvas (tracks one finger outside HUD buttons so users can move + look)
+    if let Some(active_id) = controller.look_touch_id {
+        if let Some(touch) = touches.get_pressed(active_id) {
+            if !virtual_controls.is_ui_touch(active_id) {
+                let delta = touch.delta();
+                if delta != Vec2::ZERO {
+                    controller.yaw -= delta.x * 0.0045;
+                    controller.pitch = (controller.pitch - delta.y * 0.0045).clamp(-1.52, 1.52);
+                    rotation_changed = true;
+                }
+            }
+        } else {
+            controller.look_touch_id = None;
+        }
+    }
+    if controller.look_touch_id.is_none() {
+        for touch in touches.iter_just_pressed() {
+            if !virtual_controls.is_ui_touch(touch.id()) {
+                controller.look_touch_id = Some(touch.id());
+                break;
+            }
+        }
+    }
+
+    if rotation_changed {
+        transform.rotation = Quat::from_euler(EulerRot::YXZ, controller.yaw, controller.pitch, 0.0);
+    }
+
     let forward = if controller.free_fly {
         *transform.forward()
     } else {
@@ -257,28 +332,11 @@ pub fn explorer_camera_control(
     };
     let right = Vec3::new(transform.right().x, 0.0, transform.right().z).normalize_or_zero();
 
-    if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) {
-        movement += forward;
-    }
-    if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) {
-        movement -= forward;
-    }
-    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
-        movement += right;
-    }
-    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
-        movement -= right;
-    }
+    let mut movement = forward * steering.forward_axis + right * steering.strafe_axis;
     if controller.free_fly {
-        if keys.pressed(KeyCode::Space) || keys.pressed(KeyCode::KeyE) {
-            movement += Vec3::Y;
-        }
-        if keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyQ) {
-            movement -= Vec3::Y;
-        }
+        movement += Vec3::Y * steering.vertical_axis;
     }
 
-    let sprinting = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     if movement.length_squared() > 0.0 {
         let base_speed = if controller.free_fly {
             controller.fly_speed
@@ -288,7 +346,7 @@ pub fn explorer_camera_control(
             controller.walk_speed
         };
         let speed = base_speed
-            * if sprinting {
+            * if input.sprint {
                 controller.sprint_multiplier
             } else {
                 1.0
@@ -331,7 +389,7 @@ pub fn explorer_camera_control(
             controller.in_water = true;
             let bob = (time.elapsed_secs() * 2.2).sin() * 0.04;
             let float_eye_y = wy + 0.65 + bob;
-            if controller.grounded && keys.just_pressed(KeyCode::Space) {
+            if controller.grounded && input.jump_just_pressed {
                 controller.vertical_vel = JUMP_IMPULSE_M_S * 0.85;
                 controller.grounded = false;
             }
@@ -357,7 +415,7 @@ pub fn explorer_camera_control(
             controller.grounded = false;
         }
 
-        if controller.grounded && keys.just_pressed(KeyCode::Space) {
+        if controller.grounded && input.jump_just_pressed {
             controller.vertical_vel = JUMP_IMPULSE_M_S;
             controller.grounded = false;
         }

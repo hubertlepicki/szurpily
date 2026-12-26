@@ -106,6 +106,7 @@ pub fn setup_headless_camera(
         .spawn((
             Name::new("Headless Capture Camera"),
             spawn_camera_components(&first_preset),
+            IsDefaultUiCamera,
         ))
         .insert(RenderTarget::Image(handle.into()));
 }
@@ -276,7 +277,7 @@ fn save_captured_png(
     let variance = (luma_sq_sum / count - (mean_luma as f64).powi(2)).max(0.0);
     let luma_stddev = variance.sqrt() as f32;
 
-    if mean_luma < 0.005 || luma_stddev < 0.015 {
+    if mean_luma < 0.12 || luma_stddev < 0.015 {
         return CaptureOutcome::BlankFrame(mean_luma);
     }
 
