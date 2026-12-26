@@ -20,6 +20,7 @@ pub struct AppConfig {
     pub mode: RunMode,
     pub width: u32,
     pub height: u32,
+    pub capture_with_hud: bool,
 }
 
 impl Default for AppConfig {
@@ -30,6 +31,7 @@ impl Default for AppConfig {
             },
             width: 1280,
             height: 720,
+            capture_with_hud: false,
         }
     }
 }
@@ -66,6 +68,9 @@ where
             }
             "--capture-all" => {
                 capture_all = true;
+            }
+            "--with-hud" => {
+                config.capture_with_hud = true;
             }
             "--out-dir" => {
                 i += 1;
@@ -219,12 +224,22 @@ mod tests {
         let cfg = parse_args(["szurpily-app"]).unwrap();
         assert_eq!(cfg.width, 1280);
         assert_eq!(cfg.height, 720);
+        assert!(!cfg.capture_with_hud);
         assert_eq!(
             cfg.mode,
             RunMode::Interactive {
                 initial_preset: None
             }
         );
+
+        let with_hud = parse_args([
+            "szurpily-app",
+            "--capture-preset",
+            "targowisko-market",
+            "--with-hud",
+        ])
+        .unwrap();
+        assert!(with_hud.capture_with_hud);
     }
 
     #[test]

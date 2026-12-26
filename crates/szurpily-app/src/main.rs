@@ -69,7 +69,10 @@ use crate::{
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     hillfort::spawn_hillfort_and_bridge,
-    hud::{setup_explorer_hud, update_explorer_hud},
+    hud::{
+        VirtualControlsState, setup_explorer_hud, update_explorer_hud,
+        update_virtual_controls_system,
+    },
     npcs::{animate_npcs_system, spawn_medieval_npcs},
     props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
     scene::setup_baltic_atmosphere_and_sun,
@@ -145,6 +148,7 @@ fn run_web_app() -> Result<(), String> {
     ))
     .insert_resource(terrain_res)
     .insert_resource(WorldCollidersResource(colliders))
+    .insert_resource(VirtualControlsState::default())
     .insert_resource(InitialInteractivePreset(preset, false))
     .add_systems(
         Startup,
@@ -170,8 +174,12 @@ fn run_web_app() -> Result<(), String> {
         Update,
         (
             generate_loaded_texture_mipmaps,
-            explorer_camera_control,
-            update_explorer_hud,
+            (
+                update_virtual_controls_system,
+                explorer_camera_control,
+                update_explorer_hud,
+            )
+                .chain(),
             animate_water_system,
             animate_grass_wind_system,
             animate_smoke_and_fire_system,
@@ -234,6 +242,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             ))
             .insert_resource(terrain_res)
             .insert_resource(WorldCollidersResource(colliders))
+            .insert_resource(VirtualControlsState::default())
             .insert_resource(InitialInteractivePreset(preset, start_free_fly))
             .add_systems(
                 Startup,
@@ -259,8 +268,12 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 Update,
                 (
                     generate_loaded_texture_mipmaps,
-                    explorer_camera_control,
-                    update_explorer_hud,
+                    (
+                        update_virtual_controls_system,
+                        explorer_camera_control,
+                        update_explorer_hud,
+                    )
+                        .chain(),
                     animate_water_system,
                     animate_grass_wind_system,
                     animate_smoke_and_fire_system,
@@ -331,6 +344,12 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     drive_gltf_animal_animations_system,
                 ),
             );
+
+            if config.capture_with_hud {
+                app.insert_resource(VirtualControlsState::default())
+                    .add_systems(Startup, setup_explorer_hud)
+                    .add_systems(Update, update_explorer_hud);
+            }
 
             match app.run() {
                 AppExit::Success => Ok(()),
