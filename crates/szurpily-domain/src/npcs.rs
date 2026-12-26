@@ -2531,7 +2531,7 @@ mod tests {
         let hillfort = crate::hillfort::plan_hillfort();
         let props = crate::props::plan_micro_props(&sampler, &settlement);
         let waterfront = crate::waterfront::plan_waterfront(&sampler);
-        let colliders = crate::collision::WorldColliders::build(&settlement, &hillfort, &props);
+        let colliders = crate::collision::WorldColliders::build(&sampler, &settlement, &hillfort, &props);
 
         let point_inside_obb = |pt: MapPoint, center: MapPoint, yaw_rad: f32, w: f32, d: f32| {
             let de = pt.east_m - center.east_m;
