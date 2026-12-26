@@ -265,8 +265,8 @@ pub fn zone_id_at(sampler: &TerrainSampler, point: MapPoint) -> ZoneId {
     if point.distance_to(marks.summit) <= 108.0 {
         return ZoneId::LowerBailey;
     }
-    if point.distance_to(marks.canal_crossing) <= 28.0
-        || point.distance_to(marks.south_bridgehead) <= 22.0
+    if point.distance_to(marks.canal_crossing) <= 30.0
+        || point.distance_to(marks.south_bridgehead) <= 28.0
     {
         return ZoneId::DefensiveCanalBridge;
     }

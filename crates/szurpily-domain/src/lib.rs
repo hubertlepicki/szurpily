@@ -9,6 +9,8 @@ pub mod coordinates;
 pub mod forest;
 pub mod hillfort;
 pub mod i18n;
+pub mod lore;
+pub mod minimap;
 pub mod npcs;
 pub mod presets;
 pub mod props;

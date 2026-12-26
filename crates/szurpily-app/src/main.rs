@@ -13,6 +13,7 @@ mod headless;
 mod hillfort;
 mod hud;
 mod mesh_kit;
+mod minimap;
 mod npcs;
 mod props;
 mod scene;
@@ -73,6 +74,7 @@ use crate::{
         ActiveLanguage, VirtualControlsState, setup_explorer_hud, update_explorer_hud,
         update_virtual_controls_system,
     },
+    minimap::{MinimapSourcePlans, update_minimap_system},
     npcs::{animate_npcs_system, spawn_medieval_npcs},
     props::{animate_smoke_and_fire_system, spawn_micro_props_and_smoke},
     scene::setup_baltic_atmosphere_and_sun,
@@ -151,6 +153,10 @@ fn run_web_app() -> Result<(), String> {
         MaterialPlugin::<SzurpilyGrassMaterial>::default(),
     ))
     .insert_resource(terrain_res)
+    .insert_resource(MinimapSourcePlans {
+        settlement: settlement_plan,
+        hillfort: hillfort_plan,
+    })
     .insert_resource(WorldCollidersResource(colliders))
     .insert_resource(VirtualControlsState::default())
     .insert_resource(ActiveLanguage::default())
@@ -182,6 +188,7 @@ fn run_web_app() -> Result<(), String> {
             (
                 update_virtual_controls_system,
                 explorer_camera_control,
+                update_minimap_system,
                 update_explorer_hud,
             )
                 .chain(),
@@ -248,6 +255,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 MaterialPlugin::<SzurpilyGrassMaterial>::default(),
             ))
             .insert_resource(terrain_res)
+            .insert_resource(MinimapSourcePlans {
+                settlement: settlement_plan,
+                hillfort: hillfort_plan,
+            })
             .insert_resource(WorldCollidersResource(colliders))
             .insert_resource(VirtualControlsState::default())
             .insert_resource(ActiveLanguage(config.language))
@@ -279,6 +290,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     (
                         update_virtual_controls_system,
                         explorer_camera_control,
+                        update_minimap_system,
                         update_explorer_hud,
                     )
                         .chain(),
@@ -298,6 +310,10 @@ fn run_app(config: AppConfig) -> Result<(), String> {
         }
         RunMode::CaptureSingle { .. } | RunMode::CaptureAll { .. } => {
             let jobs = resolve_capture_jobs(&config.mode)?;
+            let hud_plans = config.capture_with_hud.then(|| MinimapSourcePlans {
+                settlement: plan_settlement(&terrain_res.0),
+                hillfort: plan_hillfort(),
+            });
             let mut app = App::new();
             app.add_plugins(
                 DefaultPlugins
@@ -353,11 +369,12 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                 ),
             );
 
-            if config.capture_with_hud {
-                app.insert_resource(VirtualControlsState::default())
+            if let Some(plans) = hud_plans {
+                app.insert_resource(plans)
+                    .insert_resource(VirtualControlsState::default())
                     .insert_resource(ActiveLanguage(config.language))
                     .add_systems(Startup, setup_explorer_hud)
-                    .add_systems(Update, update_explorer_hud);
+                    .add_systems(Update, (update_minimap_system, update_explorer_hud).chain());
             }
 
             match app.run() {
