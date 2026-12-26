@@ -5,7 +5,7 @@
 This interactive 3D reconstruction depicts the Yotvingian (*Jaćwingowie* / Sudovian) hillfort and settlement complex at **Szurpiły** (Suwałki Landscape Park, NE Poland) around **1270 AD** — at the peak of its fortification and trade prosperity, just over a decade before the political fall of independent Yotvingia (1283).
 
 ### Primary Sources Used
-- `chatgpt_story1.md` — curated synthesis based on the Galician–Volhynian Chronicle, Peter of Dusburg (*Chronicon terrae Prussiae*, 1326), Marcin Engel's excavations, and 2026 Mosiężysko findings.
+- Historical synthesis based on the Galician–Volhynian Chronicle, Peter of Dusburg (*Chronicon terrae Prussiae*, 1326), Marcin Engel's excavations, and 2026 Mosiężysko findings.
 - **Marcin Engel**, *Jaćwieskie ośrodki grodowe* (National Heritage Board of Poland, 2020), plates extracted to `references/images/engel_p162-162.png`, `engel_p170-170.png`, `engel_p171-171.png`, `engel_p173-173.png`.
 - **Tomasz Żebrowski & Cezary Sobczak** 3D archaeological visualizations (`references/images/04_podgrodzie_rekonstrukcja.png`, `03_plan_gory_zamkowej.png`, `izba_pamieci_gora_zamkowa.jpg`).
 - **Polish Geoportal (GUGiK) 1m LiDAR DTM & Aerial Orthophoto** (`references/gis/`): real elevation data for `EPSG:2180` box `N=[714000, 715024], E=[752500, 753524]`.

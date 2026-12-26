@@ -86,7 +86,7 @@ cargo run -p szurpily-app -- --capture-all --out-dir qa_output/final
 
 ## Authoritative Sources
 
-- `references/szurpily-1270-research-and-architecture.md` & `chatgpt_story1.md`
+- `references/szurpily-1270-research-and-architecture.md`
 - **Marcin Engel**, *Jaćwieskie ośrodki grodowe w IX–XIII wieku* (`references/images/engel_p*.png`)
 - **Tomasz Żebrowski & Cezary Sobczak** 3D archaeological visualizations (`references/images/03_plan_gory_zamkowej.png`, `04_podgrodzie_rekonstrukcja.png`, `izba_pamieci_gora_zamkowa.jpg`)
 - **Polish Geoportal (GUGiK)** 1 m LiDAR DTM (`NMT GRID1`, `EPSG:2180`)

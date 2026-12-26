@@ -9,7 +9,6 @@ Slice 1 covers topography, lakes and the *przekop* canal, Baltic atmosphere and 
 - `references/szurpily-1270-research-and-architecture.md` — landmark coordinates and historical synthesis.
 - `references/images/` — Marcin Engel (*Jaćwieskie ośrodki grodowe*) plates (`engel_p162-162.png`, `engel_p170-170.png`, `engel_p171-171.png`, `engel_p173-173.png`), `03_plan_gory_zamkowej.png`, `04_podgrodzie_rekonstrukcja.png`, `izba_pamieci_gora_zamkowa.jpg`.
 - `references/gis/gora_zamkowa_hillshade_1024m.png` and `szurpily_dem_meta.json` — Polish Geoportal (GUGiK) 1 m LiDAR reference.
-- `chatgpt_story1.md` — historical context on 13th-century Yotvingian economy, society, and material culture.
 
 ## Coordinate System (`1 unit = 1 meter`)
 All spatial logic uses a single right-handed metric frame aligned to Polish `EPSG:2180`:
