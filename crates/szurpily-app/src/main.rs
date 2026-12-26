@@ -4,9 +4,11 @@ mod animals;
 mod architecture;
 mod assets;
 mod camera;
+#[cfg(not(target_arch = "wasm32"))]
 mod cli;
 mod foliage;
 mod grass_material;
+#[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod hillfort;
 mod hud;
@@ -20,39 +22,52 @@ mod terrain_material;
 mod water_material;
 mod waterfront;
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::{process::ExitCode, time::Duration};
 
+#[cfg(target_arch = "wasm32")]
+use bevy::asset::AssetMetaCheck;
+#[cfg(not(target_arch = "wasm32"))]
 use bevy::{
     app::ScheduleRunnerPlugin,
+    window::{ExitCondition, WindowResolution},
+    winit::WinitPlugin,
+};
+use bevy::{
     asset::AssetPlugin,
     diagnostic::FrameTimeDiagnosticsPlugin,
     pbr::MaterialPlugin,
     prelude::*,
-    window::{ExitCondition, WindowResolution},
-    winit::WinitPlugin,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use szurpily_domain::presets::find_preset;
 use szurpily_domain::{
     collision::WorldColliders,
     hillfort::plan_hillfort,
-    presets::find_preset,
     props::{default_market_spawn_preset, plan_micro_props},
     settlement::plan_settlement,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{
+    camera::spawn_camera_components,
+    cli::{
+        AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset,
+        waterfront_pier_preset,
+    },
+    headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
+};
+#[cfg(target_arch = "wasm32")]
+use crate::camera::spawn_web_camera_components;
 use crate::{
     animals::{
         animate_animals_system, drive_gltf_animal_animations_system, spawn_medieval_animals,
     },
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
-    camera::{WorldCollidersResource, explorer_camera_control, spawn_camera_components},
-    cli::{
-        AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset,
-        waterfront_pier_preset,
-    },
+    camera::{WorldCollidersResource, explorer_camera_control},
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
-    headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
     hillfort::spawn_hillfort_and_bridge,
     hud::{setup_explorer_hud, update_explorer_hud},
     npcs::{animate_npcs_system, spawn_medieval_npcs},
@@ -65,6 +80,7 @@ use crate::{
     waterfront::spawn_waterfront_fisheries,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> ExitCode {
     let config = match parse_args(std::env::args()) {
         Ok(cfg) => cfg,
@@ -83,6 +99,93 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    console_error_panic_hook::set_once();
+    if let Err(err) = run_web_app() {
+        panic!("Fatal web startup error: {err}");
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn run_web_app() -> Result<(), String> {
+    let terrain_res = load_terrain_resource()?;
+    let preset = default_market_spawn_preset(&terrain_res.0);
+    let settlement_plan = plan_settlement(&terrain_res.0);
+    let hillfort_plan = plan_hillfort();
+    let micro_plan = plan_micro_props(&terrain_res.0, &settlement_plan);
+    let colliders = WorldColliders::build(&settlement_plan, &hillfort_plan, &micro_plan);
+
+    let asset_plugin = AssetPlugin {
+        file_path: workspace_assets_dir(),
+        meta_check: AssetMetaCheck::Never,
+        ..default()
+    };
+
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(asset_plugin)
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: "Szurpiły · 1270 AD".to_string(),
+                    canvas: Some("#szurpily-canvas".to_string()),
+                    fit_canvas_to_parent: true,
+                    prevent_default_event_handling: true,
+                    ..default()
+                }),
+                ..default()
+            }),
+    )
+    .add_plugins((
+        FrameTimeDiagnosticsPlugin::default(),
+        MaterialPlugin::<SzurpilyTerrainMaterial>::default(),
+        MaterialPlugin::<SzurpilyWaterMaterial>::default(),
+        MaterialPlugin::<SzurpilyGrassMaterial>::default(),
+    ))
+    .insert_resource(terrain_res)
+    .insert_resource(WorldCollidersResource(colliders))
+    .insert_resource(InitialInteractivePreset(preset, false))
+    .add_systems(
+        Startup,
+        (
+            setup_baltic_atmosphere_and_sun,
+            spawn_terrain_and_water,
+            spawn_baltic_foliage,
+            (
+                init_architecture_materials,
+                spawn_hillfort_and_bridge,
+                spawn_full_1270_settlement,
+                spawn_micro_props_and_smoke,
+                spawn_waterfront_fisheries,
+                spawn_medieval_npcs,
+                spawn_medieval_animals,
+            )
+                .chain(),
+            setup_interactive_camera,
+            setup_explorer_hud,
+        ),
+    )
+    .add_systems(
+        Update,
+        (
+            generate_loaded_texture_mipmaps,
+            explorer_camera_control,
+            update_explorer_hud,
+            animate_water_system,
+            animate_grass_wind_system,
+            animate_smoke_and_fire_system,
+            animate_npcs_system,
+            animate_animals_system,
+            drive_gltf_animal_animations_system,
+        ),
+    );
+
+    app.run();
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn run_app(config: AppConfig) -> Result<(), String> {
     let terrain_res = load_terrain_resource()?;
     let asset_plugin = AssetPlugin {
@@ -240,7 +343,15 @@ fn run_app(config: AppConfig) -> Result<(), String> {
 struct InitialInteractivePreset(szurpily_domain::presets::CameraPreset, bool);
 
 fn setup_interactive_camera(mut commands: Commands, preset: Res<InitialInteractivePreset>) {
-    let mut bundle = spawn_camera_components(&preset.0);
-    bundle.11.free_fly = preset.1;
-    commands.spawn((Name::new("Interactive Explorer Camera"), bundle));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut bundle = spawn_camera_components(&preset.0);
+        bundle.11.free_fly = preset.1;
+        commands.spawn((Name::new("Interactive Explorer Camera"), bundle));
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let bundle = spawn_web_camera_components(&preset.0, preset.1);
+        commands.spawn((Name::new("Interactive Explorer Camera"), bundle));
+    }
 }

@@ -1,0 +1,106 @@
+name: Build WASM & Deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm-release
+
+      - name: Install Python image & numeric libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil python3-numpy
+
+      - name: Cache CC0 photoscan textures
+        uses: actions/cache@v4
+        with:
+          path: assets/cc0
+          key: cc0-assets-${{ hashFiles('assets/manifest.toml', 'scripts/fetch_assets.py') }}
+
+      - name: Fetch CC0 textures & models
+        run: python3 scripts/fetch_assets.py
+
+      - name: Resolve wasm-bindgen version from Cargo.lock
+        id: wbg
+        run: |
+          WBG_VER=$(python3 -c '
+          import re, pathlib
+          lock = pathlib.Path("Cargo.lock").read_text()
+          m = re.search(r"name = \"wasm-bindgen\"\nversion = \"([^\"]+)\"", lock)
+          assert m, "wasm-bindgen not found in Cargo.lock"
+          print(m.group(1))
+          ')
+          echo "version=${WBG_VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved wasm-bindgen version: ${WBG_VER}"
+
+      - name: Cache wasm-bindgen-cli binary
+        id: cache-wbg
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.wbg.outputs.version }}
+
+      - name: Install matching wasm-bindgen-cli
+        if: steps.cache-wbg.outputs.cache-hit != 'true'
+        run: cargo install --locked wasm-bindgen-cli --version "${{ steps.wbg.outputs.version }}"
+
+      - name: Build szurpily-app for WebAssembly (wasm-release)
+        run: cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p szurpily-app
+
+      - name: Generate JS/WASM bindings
+        run: |
+          mkdir -p dist
+          wasm-bindgen \
+            --no-typescript \
+            --target web \
+            --out-dir dist \
+            --out-name szurpily_app \
+            target/wasm32-unknown-unknown/wasm-release/szurpily-app.wasm
+
+      - name: Assemble & optimize static web bundle
+        run: python3 scripts/prepare_web_dist.py --out-dir dist
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-pages:
+    if: github.event_name != 'pull_request'
+    needs: build-wasm
+    runs-on: ubuntu-latest
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

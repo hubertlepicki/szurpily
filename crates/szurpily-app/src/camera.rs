@@ -1,10 +1,14 @@
+#[cfg(not(target_arch = "wasm32"))]
 use bevy::{
     anti_alias::fxaa::Fxaa,
+    light::AtmosphereEnvironmentMapLight,
+    pbr::AtmosphereSettings,
+    post_process::bloom::Bloom,
+};
+use bevy::{
     camera::Exposure,
     input::mouse::AccumulatedMouseMotion,
-    light::AtmosphereEnvironmentMapLight,
-    pbr::{AtmosphereSettings, DistanceFog, FogFalloff},
-    post_process::bloom::Bloom,
+    pbr::{DistanceFog, FogFalloff},
     prelude::*,
     render::view::Tonemapping,
 };
@@ -60,6 +64,7 @@ pub fn preset_transform(preset: &CameraPreset) -> Transform {
     Transform::from_translation(eye).looking_at(target, Vec3::Y)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn spawn_camera_components(
     preset: &CameraPreset,
 ) -> (
@@ -116,6 +121,53 @@ pub fn spawn_camera_components(
         ExplorerCamera {
             yaw,
             pitch,
+            ..default()
+        },
+    )
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn spawn_web_camera_components(
+    preset: &CameraPreset,
+    free_fly: bool,
+) -> (
+    Camera3d,
+    Projection,
+    Transform,
+    Msaa,
+    DistanceFog,
+    Exposure,
+    Tonemapping,
+    ExplorerCamera,
+) {
+    let transform = preset_transform(preset);
+    let (yaw, pitch, _) = transform.rotation.to_euler(EulerRot::YXZ);
+
+    (
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection {
+            fov: preset.fov_degrees.to_radians(),
+            near: 0.15,
+            far: 6000.0,
+            ..default()
+        }),
+        transform,
+        Msaa::Off,
+        DistanceFog {
+            color: Color::srgba(0.60, 0.70, 0.78, 1.0),
+            directional_light_color: Color::srgba(1.0, 0.88, 0.68, 0.45),
+            directional_light_exponent: 18.0,
+            falloff: FogFalloff::Linear {
+                start: 560.0,
+                end: 1850.0,
+            },
+        },
+        Exposure { ev100: 13.0 },
+        Tonemapping::AcesFitted,
+        ExplorerCamera {
+            yaw,
+            pitch,
+            free_fly,
             ..default()
         },
     )

@@ -5,6 +5,13 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-bevy = { version = "0.20.1", features = ["dynamic_linking", "png", "jpeg", "tonemapping_luts"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+bevy = { version = "0.20.1", features = ["png", "jpeg", "tonemapping_luts"] }
 szurpily-domain = { path = "../szurpily-domain" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { version = "0.20.1", features = ["dynamic_linking"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+console_error_panic_hook = "0.1"

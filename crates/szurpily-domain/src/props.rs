@@ -75,14 +75,19 @@ pub struct MicroPropPlan {
 /// Resolves a prop asset: any file dropped at `assets/models/props/<name>.glb` automatically
 /// overrides the default CC0 Poly Haven glTF or parametric built-in prop with zero code changes.
 pub fn resolve_prop_asset(assets_dir: &Path, kind: PropKind) -> PropAssetSource {
-    let rel_override = format!("models/props/{}.glb", kind.override_name());
-    if assets_dir.join(&rel_override).is_file() {
-        return PropAssetSource::CustomGlbOverride {
-            rel_path: rel_override,
-            target_scale: 1.0,
-            y_offset_m: 0.0,
-        };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let rel_override = format!("models/props/{}.glb", kind.override_name());
+        if assets_dir.join(&rel_override).is_file() {
+            return PropAssetSource::CustomGlbOverride {
+                rel_path: rel_override,
+                target_scale: 1.0,
+                y_offset_m: 0.0,
+            };
+        }
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = assets_dir;
 
     match kind {
         PropKind::CeramicPot => PropAssetSource::Cc0Gltf {

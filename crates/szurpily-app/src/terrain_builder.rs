@@ -15,8 +15,9 @@ use szurpily_domain::{
     terrain::{SITE_3B_POND_RADIUS_M, SITE_3B_POND_WATER_WORLD_Y, TerrainSampler},
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::assets::workspace_root;
 use crate::{
-    assets::workspace_root,
     terrain_material::{SzurpilyTerrainMaterial, create_terrain_material},
     water_material::{SzurpilyWaterMaterial, create_water_material},
 };
@@ -25,8 +26,18 @@ use crate::{
 pub struct TerrainResource(pub Arc<TerrainSampler>);
 
 pub fn load_terrain_resource() -> Result<TerrainResource, String> {
-    let gis_dir = workspace_root().join("assets/gis");
-    let sampler = TerrainSampler::load_from_gis_dir(gis_dir)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let sampler = {
+        let gis_dir = workspace_root().join("assets/gis");
+        TerrainSampler::load_from_gis_dir(gis_dir)?
+    };
+    #[cfg(target_arch = "wasm32")]
+    let sampler = {
+        const META_JSON: &str = include_str!("../../../assets/gis/szurpily_gis_meta.json");
+        const CORE_BIN: &[u8] = include_bytes!("../../../assets/gis/szurpily_core_1m.bin");
+        const OUTER_BIN: &[u8] = include_bytes!("../../../assets/gis/szurpily_outer_4m.bin");
+        TerrainSampler::load_from_bytes(META_JSON, CORE_BIN, OUTER_BIN)?
+    };
     Ok(TerrainResource(Arc::new(sampler)))
 }
 
