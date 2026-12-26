@@ -9,9 +9,7 @@ use szurpily_domain::{
 
 use crate::{
     camera::{ExplorerCamera, PointerLookFrame},
-    dialogue::{
-        DIALOGUE_CHOICE_ACTIVE_BG, DialogueUiState, QUEST_CHOICE_IDLE_BG, spawn_dialogue_ui,
-    },
+    dialogue::{DialogueUiState, QUEST_CHOICE_IDLE_BG, spawn_dialogue_ui},
     minimap::{
         MinimapBody, MinimapLayoutSlot, MinimapSourcePlans, build_minimap_image,
         build_player_arrow_image, spawn_minimap_panel,
@@ -556,7 +554,6 @@ pub struct VirtualControlResources<'w> {
     touches: Res<'w, Touches>,
     state: ResMut<'w, VirtualControlsState>,
     look: Option<Res<'w, PointerLookFrame>>,
-    dialogue: Option<Res<'w, DialogueUiState>>,
 }
 
 /// Polls mouse pointer and multi-touch `Touches` against HUD buttons and panels.
@@ -571,10 +568,6 @@ pub fn update_virtual_controls_system(
     let mouse_buttons = &res.mouse_buttons;
     let touches = &res.touches;
     let look = &res.look;
-    let selected_choice = res
-        .dialogue
-        .as_ref()
-        .and_then(|d| d.active.and_then(|a| a.selected_choice));
     let mut next = res.state.clone();
     next.joystick = Vec2::ZERO;
     next.jump_held = false;
@@ -726,17 +719,10 @@ pub fn update_virtual_controls_system(
                 TouchControlAction::DialogueClose => close_held = true,
             }
         }
-        let is_selected_choice = matches!(
-            (action, selected_choice),
-            (TouchControlAction::DialogueChoice1, Some(0))
-                | (TouchControlAction::DialogueChoice2, Some(1))
-        );
         let desired_bg = if pressed {
             BackgroundColor(BTN_PRESSED_BG)
         } else if !pointer_captured && cursor_over && !mouse_down {
             BackgroundColor(BTN_HOVER_BG)
-        } else if is_selected_choice {
-            BackgroundColor(DIALOGUE_CHOICE_ACTIVE_BG)
         } else if action == TouchControlAction::DialogueQuestChoice {
             BackgroundColor(QUEST_CHOICE_IDLE_BG)
         } else {

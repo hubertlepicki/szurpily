@@ -6,6 +6,7 @@ use szurpily_domain::{
     },
     i18n::{Language, ui_strings},
     npcs::NpcRole,
+    quest::QuestDialogueBeat,
 };
 
 use crate::{
@@ -20,7 +21,6 @@ use crate::{
 
 const DIALOGUE_BG: Color = Color::srgba(0.08, 0.07, 0.05, 0.92);
 const CHIEF_GOLD_BORDER: Color = Color::srgba(0.96, 0.78, 0.26, 0.92);
-pub const DIALOGUE_CHOICE_ACTIVE_BG: Color = Color::srgba(0.30, 0.23, 0.11, 0.92);
 pub const QUEST_CHOICE_IDLE_BG: Color = Color::srgba(0.24, 0.18, 0.06, 0.90);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,8 +42,18 @@ pub struct ActiveDialogue {
     pub role: NpcRole,
     pub topic_id: &'static str,
     pub interaction_radius_m: f32,
-    pub selected_choice: Option<usize>,
-    pub quest_reply: Option<LocalizedText>,
+    reply: Option<LocalizedText>,
+    answered: [bool; 2],
+    last_quest_beat: Option<QuestDialogueBeat>,
+}
+
+impl ActiveDialogue {
+    fn available_quest_beat(self, quest: Option<&QuestRuntimeState>) -> Option<QuestDialogueBeat> {
+        quest?
+            .quest
+            .quest_dialogue_for_npc(self.id)
+            .filter(|beat| Some(*beat) != self.last_quest_beat)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -98,6 +108,9 @@ pub struct DialogueQuestChoiceRoot;
 
 #[derive(Component)]
 pub struct DialogueQuestChoiceText;
+
+#[derive(Component)]
+struct DialogueChoiceRoot(usize);
 
 #[derive(Component)]
 pub struct DialogueChoiceText(pub usize);
@@ -236,10 +249,7 @@ pub fn spawn_dialogue_ui(
             Node {
                 display: Display::None,
                 width: Val::Percent(100.0),
-                padding: UiRect::axes(
-                    Val::Px(10.0),
-                    Val::Px(if compact { 4.0 } else { 7.0 }),
-                ),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(if compact { 4.0 } else { 7.0 })),
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(6.0)),
                 ..default()
@@ -267,13 +277,11 @@ pub fn spawn_dialogue_ui(
             (1usize, TouchControlAction::DialogueChoice2),
         ] {
             card.spawn((
+                DialogueChoiceRoot(idx),
                 action,
                 Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::axes(
-                        Val::Px(10.0),
-                        Val::Px(if compact { 4.0 } else { 7.0 }),
-                    ),
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(if compact { 4.0 } else { 7.0 })),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(6.0)),
                     ..default()
@@ -356,6 +364,7 @@ type PromptRootQuery<'w, 's> = Query<
         With<ProximityPromptRoot>,
         Without<DialoguePanelRoot>,
         Without<DialogueChiefBadge>,
+        Without<DialogueChoiceRoot>,
         Without<DialogueQuestChoiceRoot>,
     ),
 >;
@@ -368,6 +377,7 @@ type PanelRootQuery<'w, 's> = Query<
         With<DialoguePanelRoot>,
         Without<ProximityPromptRoot>,
         Without<DialogueChiefBadge>,
+        Without<DialogueChoiceRoot>,
         Without<DialogueQuestChoiceRoot>,
     ),
 >;
@@ -378,6 +388,7 @@ type ChiefBadgeQuery<'w, 's> = Query<
     (&'static mut Node, &'static mut Text),
     (
         With<DialogueChiefBadge>,
+        Without<DialogueChoiceRoot>,
         Without<ProximityPromptRoot>,
         Without<DialoguePanelRoot>,
         Without<DialogueQuestChoiceRoot>,
@@ -399,6 +410,7 @@ type QuestChoiceRootQuery<'w, 's> = Query<
         Without<ProximityPromptRoot>,
         Without<DialoguePanelRoot>,
         Without<DialogueChiefBadge>,
+        Without<DialogueChoiceRoot>,
     ),
 >;
 
@@ -495,6 +507,7 @@ pub struct DialogueUiNodes<'w, 's> {
     panel_root: PanelRootQuery<'w, 's>,
     chief_badge: ChiefBadgeQuery<'w, 's>,
     quest_choice_root: QuestChoiceRootQuery<'w, 's>,
+    choice_roots: Query<'w, 's, (&'static DialogueChoiceRoot, &'static mut Node)>,
     texts: DialogueTextQueries<'w, 's>,
 }
 
@@ -538,8 +551,9 @@ pub fn update_npc_dialogue_system(
             role: npc.role,
             topic_id: npc.topic_id,
             interaction_radius_m: npc.interaction_radius_m,
-            selected_choice: None,
-            quest_reply: None,
+            reply: None,
+            answered: [false; 2],
+            last_quest_beat: None,
         });
     }
 
@@ -585,7 +599,10 @@ pub fn update_npc_dialogue_system(
                 interaction_radius_m: npc.interaction_radius_m,
                 world_pos: tf.translation,
             };
-            if best_nearby.as_ref().is_none_or(|(best_s, _)| score < *best_s) {
+            if best_nearby
+                .as_ref()
+                .is_none_or(|(best_s, _)| score < *best_s)
+            {
                 best_nearby = Some((score, info));
             }
         }
@@ -647,8 +664,10 @@ pub fn update_npc_dialogue_system(
         .quest
         .as_ref()
         .is_some_and(|q| q.pickup_consumed_interact_this_frame);
-    let interact_triggered =
-        !reading_board && !pickup_consumed && !toggling_fly && ((!cam_ctrl.free_fly && e_pressed) || v_interact);
+    let interact_triggered = !reading_board
+        && !pickup_consumed
+        && !toggling_fly
+        && ((!cam_ctrl.free_fly && e_pressed) || v_interact);
 
     // 3. Advance active dialogue state machine
     let forced_open = inputs.state.forced_open_npc_id.is_some();
@@ -674,26 +693,31 @@ pub fn update_npc_dialogue_system(
         {
             inputs.state.active = None;
         } else if (kq_pressed || v_quest)
+            && let Some(beat) = active.available_quest_beat(inputs.quest.as_deref())
             && let Some(ref mut quest_rt) = inputs.quest
-            && let Some(beat) = quest_rt.quest.apply_quest_dialogue(active.id)
         {
+            quest_rt.quest.apply_quest_dialogue(active.id);
             if beat.triggers_forge_sparks {
                 quest_rt.trigger_forge_sparks();
             }
             if let Some(ref mut act) = inputs.state.active {
-                act.selected_choice = None;
-                act.quest_reply = Some(beat.reply);
+                act.reply = Some(beat.reply);
+                act.last_quest_beat = Some(beat);
             }
-        } else if k1_pressed || v_c1 {
-            if let Some(ref mut act) = inputs.state.active {
-                act.selected_choice = Some(0);
-                act.quest_reply = None;
+        } else {
+            let choice = [(k1_pressed || v_c1), (k2_pressed || v_c2)]
+                .into_iter()
+                .enumerate()
+                .find(|&(idx, pressed)| pressed && !active.answered[idx]);
+            if let Some((idx, _)) = choice
+                && let Some(option) = resolve_dialogue(active.id, active.role, active.topic_id)
+                    .choices
+                    .get(idx)
+                && let Some(ref mut act) = inputs.state.active
+            {
+                act.reply = Some(option.reply);
+                act.answered[idx] = true;
             }
-        } else if (k2_pressed || v_c2)
-            && let Some(ref mut act) = inputs.state.active
-        {
-            act.selected_choice = Some(1);
-            act.quest_reply = None;
         }
     } else if interact_triggered && let Some(near) = inputs.state.nearby_npc {
         inputs.state.active = Some(ActiveDialogue {
@@ -703,8 +727,9 @@ pub fn update_npc_dialogue_system(
             role: near.role,
             topic_id: near.topic_id,
             interaction_radius_m: near.interaction_radius_m,
-            selected_choice: None,
-            quest_reply: None,
+            reply: None,
+            answered: [false; 2],
+            last_quest_beat: None,
         });
     }
 
@@ -720,15 +745,17 @@ pub fn update_npc_dialogue_system(
 
     // 5. Update active minimap NPC highlight target (active speaker wins over nearby NPC)
     let next_highlight = if let Some(active) = inputs.state.active {
-        npcs.get(active.entity).ok().map(|(_, tf, _)| ActiveMinimapNpcInfo {
-            entity: active.entity,
-            id: active.id,
-            display_name: active.display_name,
-            role: active.role,
-            topic_id: active.topic_id,
-            world_pos: tf.translation,
-            in_dialogue: true,
-        })
+        npcs.get(active.entity)
+            .ok()
+            .map(|(_, tf, _)| ActiveMinimapNpcInfo {
+                entity: active.entity,
+                id: active.id,
+                display_name: active.display_name,
+                role: active.role,
+                topic_id: active.topic_id,
+                world_pos: tf.translation,
+                in_dialogue: true,
+            })
     } else {
         inputs.state.nearby_npc.map(|near| ActiveMinimapNpcInfo {
             entity: near.entity,
@@ -754,8 +781,10 @@ pub fn update_npc_dialogue_system(
     let strings = ui_strings(lang);
 
     let nearby_pickup = inputs.quest.as_ref().and_then(|q| q.nearby_pickup);
-    let show_prompt =
-        !hud_hidden && !reading_board && !dialogue_open && (nearby_pickup.is_some() || inputs.state.nearby_npc.is_some());
+    let show_prompt = !hud_hidden
+        && !reading_board
+        && !dialogue_open
+        && (nearby_pickup.is_some() || inputs.state.nearby_npc.is_some());
     if let Ok(mut prompt_node) = ui.prompt_root.single_mut() {
         let desired = if show_prompt {
             Display::Flex
@@ -861,24 +890,25 @@ pub fn update_npc_dialogue_system(
     }
 
     if let Ok(mut body_text) = ui.texts.2.single_mut() {
-        let desired_body = if let Some(quest_reply) = active.quest_reply {
-            quest_reply.get(lang)
-        } else {
-            match active.selected_choice {
-                Some(idx) if idx < script.choices.len() => script.choices[idx].reply.get(lang),
-                _ => script.greeting.get(lang),
-            }
-        };
+        let desired_body = active.reply.unwrap_or(script.greeting).get(lang);
         if body_text.as_str() != desired_body {
             body_text.0.clear();
             body_text.0.push_str(desired_body);
         }
     }
 
-    let quest_beat = inputs
-        .quest
-        .as_ref()
-        .and_then(|q| q.quest.quest_dialogue_for_npc(active.id));
+    for (choice, mut node) in &mut ui.choice_roots {
+        let display = if !active.answered[choice.0] && script.choices.get(choice.0).is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+
+    let quest_beat = active.available_quest_beat(inputs.quest.as_deref());
     if let Ok(mut q_root) = ui.quest_choice_root.single_mut() {
         let desired = if quest_beat.is_some() {
             Display::Flex
@@ -963,6 +993,100 @@ mod tests {
     }
 
     #[test]
+    fn answered_choices_disappear_and_stale_input_keeps_the_reply() {
+        let (mut world, mut schedule) = setup_dialogue_world(false);
+        world.insert_resource(QuestRuntimeState::default());
+        let mut setup = Schedule::default();
+        setup.add_systems(|mut commands: Commands| {
+            commands
+                .spawn((HudOverlayRoot, Visibility::Visible, Node::default()))
+                .with_children(|root| {
+                    let layout = szurpily_domain::controls::compute_hud_layout(667.0, 375.0);
+                    spawn_dialogue_ui(root, Handle::default(), Language::En, &layout);
+                });
+        });
+        setup.run(&mut world);
+
+        let question_display = |world: &mut World, index| {
+            world
+                .query::<(&DialogueChoiceRoot, &Node)>()
+                .iter(world)
+                .find(|(root, _)| root.0 == index)
+                .unwrap()
+                .1
+                .display
+        };
+        let quest_display = |world: &mut World| {
+            world
+                .query_filtered::<&Node, With<DialogueQuestChoiceRoot>>()
+                .single(world)
+                .unwrap()
+                .display
+        };
+        let reply = |world: &mut World| {
+            world
+                .query_filtered::<&Text, With<DialogueBodyText>>()
+                .single(world)
+                .unwrap()
+                .0
+                .clone()
+        };
+        let key = |world: &mut World, key| {
+            let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+        };
+
+        key(&mut world, KeyCode::KeyE);
+        schedule.run(&mut world);
+        assert_eq!(question_display(&mut world, 0), Display::Flex);
+        assert_eq!(quest_display(&mut world), Display::Flex);
+
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        world
+            .resource_mut::<VirtualControlsState>()
+            .dialogue_choice1_just_pressed = true;
+        schedule.run(&mut world);
+        world
+            .resource_mut::<VirtualControlsState>()
+            .dialogue_choice1_just_pressed = false;
+        assert_eq!(question_display(&mut world, 0), Display::None);
+        assert_eq!(question_display(&mut world, 1), Display::Flex);
+
+        key(&mut world, KeyCode::KeyQ);
+        schedule.run(&mut world);
+        let acceptance = reply(&mut world);
+        assert_eq!(
+            quest_display(&mut world),
+            Display::Flex,
+            "a new quest beat is available"
+        );
+        key(&mut world, KeyCode::KeyQ);
+        schedule.run(&mut world);
+        let reminder = reply(&mut world);
+        assert_ne!(reminder, acceptance);
+        assert_eq!(quest_display(&mut world), Display::None);
+
+        key(&mut world, KeyCode::Digit1);
+        world
+            .resource_mut::<VirtualControlsState>()
+            .dialogue_quest_just_pressed = true;
+        schedule.run(&mut world);
+        assert_eq!(reply(&mut world), reminder);
+        assert_eq!(question_display(&mut world, 0), Display::None);
+
+        key(&mut world, KeyCode::Digit2);
+        schedule.run(&mut world);
+        assert_ne!(reply(&mut world), reminder);
+        assert_eq!(question_display(&mut world, 1), Display::None);
+        assert!(world.resource::<DialogueUiState>().is_open());
+
+        key(&mut world, KeyCode::Escape);
+        schedule.run(&mut world);
+        assert!(!world.resource::<DialogueUiState>().is_open());
+    }
+
+    #[test]
     fn e_opens_dialogue_suppresses_pointer_lock_selects_choice_and_respects_free_fly() {
         let (mut world, mut schedule) = setup_dialogue_world(false);
 
@@ -973,7 +1097,9 @@ mod tests {
         assert!(!world.resource::<PointerLockSuppressed>().0);
 
         // Pressing E opens dialogue and sets PointerLockSuppressed(true)
-        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
         schedule.run(&mut world);
         assert!(world.resource::<DialogueUiState>().is_open());
         assert!(world.resource::<PointerLockSuppressed>().0);
@@ -986,28 +1112,36 @@ mod tests {
 
         // Pressing 2 selects choice index 1
         world.resource_mut::<ButtonInput<KeyCode>>().clear();
-        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Digit2);
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit2);
         schedule.run(&mut world);
         assert_eq!(
-            world.resource::<DialogueUiState>().active.unwrap().selected_choice,
-            Some(1)
+            world.resource::<DialogueUiState>().active.unwrap().answered,
+            [false, true]
         );
 
         // Pressing Esc closes dialogue and releases PointerLockSuppressed
         world.resource_mut::<ButtonInput<KeyCode>>().clear();
-        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Escape);
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
         schedule.run(&mut world);
         assert!(!world.resource::<DialogueUiState>().is_open());
         assert!(!world.resource::<PointerLockSuppressed>().0);
 
         // Pressing Digit3 closes dialogue AND consumes digit keys for this frame so camera presets do not fire
         world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
-        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
         schedule.run(&mut world);
         assert!(world.resource::<DialogueUiState>().is_open());
 
         world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
-        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Digit3);
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Digit3);
         schedule.run(&mut world);
         assert!(!world.resource::<DialogueUiState>().is_open());
         assert!(
@@ -1029,7 +1163,9 @@ mod tests {
 
         // In Free-Fly mode, pressing E must NOT open dialogue (reserved for Free-Fly ascend)
         let (mut fly_world, mut fly_sched) = setup_dialogue_world(true);
-        fly_world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        fly_world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
         fly_sched.run(&mut fly_world);
         assert!(!fly_world.resource::<DialogueUiState>().is_open());
         assert!(fly_world.resource::<DialogueUiState>().nearby_npc.is_none());
