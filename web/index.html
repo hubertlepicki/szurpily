@@ -642,7 +642,15 @@
       canvas.focus();
     }
 
+    function exitPointerLock() {
+      const locked = document.pointerLockElement || document.webkitPointerLockElement;
+      if (!locked) return;
+      if (typeof document.exitPointerLock === "function") document.exitPointerLock();
+      else if (typeof document.webkitExitPointerLock === "function") document.webkitExitPointerLock();
+    }
+
     function reopenOverlay() {
+      exitPointerLock();
       overlay.classList.remove("hidden");
       overlay.removeAttribute("aria-hidden");
       overlay.inert = false;

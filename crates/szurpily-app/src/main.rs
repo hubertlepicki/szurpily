@@ -68,13 +68,13 @@ use crate::{
     },
     architecture::init_architecture_materials,
     assets::{generate_loaded_texture_mipmaps, workspace_assets_dir},
-    camera::{WorldCollidersResource, explorer_camera_control},
+    camera::{WorldCollidersResource, explorer_camera_control, init_pointer_lock, sync_pointer_lock},
     foliage::spawn_baltic_foliage,
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     hillfort::spawn_hillfort_and_bridge,
     hud::{
         ActiveLanguage, VirtualControlsState, setup_explorer_hud, sync_hud_layout_system,
-        update_explorer_hud, update_virtual_controls_system,
+        update_explorer_hud, update_pointer_crosshair, update_virtual_controls_system,
     },
     minimap::{MinimapSourcePlans, update_minimap_system},
     npcs::{animate_npcs_system, spawn_medieval_npcs},
@@ -215,6 +215,7 @@ fn run_web_app() -> Result<(), String> {
                 .chain(),
             setup_interactive_camera,
             setup_explorer_hud,
+            init_pointer_lock,
         ),
     )
     .add_systems(
@@ -224,8 +225,10 @@ fn run_web_app() -> Result<(), String> {
             (
                 sync_hud_layout_system,
                 update_virtual_controls_system,
+                sync_pointer_lock,
                 explorer_camera_control,
                 update_minimap_system,
+                update_pointer_crosshair,
                 update_explorer_hud,
             )
                 .chain(),
@@ -319,6 +322,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         .chain(),
                     setup_interactive_camera,
                     setup_explorer_hud,
+                    init_pointer_lock,
                 ),
             )
             .add_systems(
@@ -328,9 +332,11 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     (
                         sync_hud_layout_system,
                         update_virtual_controls_system,
+                        sync_pointer_lock,
                         explorer_camera_control,
                         toggle_borderless_fullscreen,
                         update_minimap_system,
+                        update_pointer_crosshair,
                         update_explorer_hud,
                     )
                         .chain(),
@@ -423,6 +429,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                         (
                             sync_hud_layout_system,
                             update_minimap_system,
+                            update_pointer_crosshair,
                             update_explorer_hud,
                         )
                             .chain(),

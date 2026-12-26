@@ -20,7 +20,7 @@ use szurpily_domain::{
 };
 
 use crate::{
-    camera::ExplorerCamera,
+    camera::{ExplorerCamera, PointerLookFrame},
     minimap::{
         MinimapBody, MinimapLayoutSlot, MinimapSourcePlans, build_minimap_image,
         build_player_arrow_image, spawn_minimap_panel,
@@ -41,6 +41,9 @@ const LORE_ACCENT: Color = Color::srgba(0.90, 0.74, 0.38, 0.88);
 
 #[derive(Component)]
 pub struct HudOverlayRoot;
+
+#[derive(Component)]
+pub(crate) struct PointerCrosshair;
 
 #[derive(Component)]
 pub struct AreaLoreBodyNode;
@@ -640,6 +643,26 @@ pub fn setup_explorer_hud(
                     },
                 );
             });
+            root.spawn((
+                Name::new("Pointer Crosshair"),
+                PointerCrosshair,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(50.0),
+                    top: Val::Percent(50.0),
+                    width: Val::Px(4.0),
+                    height: Val::Px(4.0),
+                    margin: UiRect {
+                        left: Val::Px(-2.0),
+                        top: Val::Px(-2.0),
+                        ..default()
+                    },
+                    display: Display::None,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.96, 0.93, 0.84)),
+                Pickable::IGNORE,
+            ));
         });
 }
 
@@ -760,6 +783,7 @@ pub fn update_virtual_controls_system(
     touches: Res<Touches>,
     mut state: ResMut<VirtualControlsState>,
     root_vis: Query<&Visibility, With<HudOverlayRoot>>,
+    look: Option<Res<PointerLookFrame>>,
     mut buttons: Query<(
         &TouchControlAction,
         &ComputedNode,
@@ -797,8 +821,13 @@ pub fn update_virtual_controls_system(
     }
 
     let (cursor_phys, scale_factor) = viewport.cursor_and_scale();
-    let mouse_down = mouse_buttons.pressed(MouseButton::Left);
-    let mouse_just_pressed = mouse_buttons.just_pressed(MouseButton::Left);
+    let pointer_captured = look.as_ref().is_some_and(|frame| frame.captured);
+    let mouse_down = !pointer_captured && mouse_buttons.pressed(MouseButton::Left);
+    let mouse_just_pressed = !pointer_captured && mouse_buttons.just_pressed(MouseButton::Left);
+    if pointer_captured {
+        state.ownership.release(POINTER_MOUSE_ID);
+        state.mouse_captured_by_ui = false;
+    }
 
     for touch in touches.iter_just_released() {
         state.ownership.release(touch.id());
@@ -923,6 +952,22 @@ pub struct HudPanels<'w, 's> {
     root: Query<'w, 's, &'static mut Visibility, With<HudOverlayRoot>>,
     lore_body: Query<'w, 's, &'static mut Node, (With<AreaLoreBodyNode>, Without<MinimapBody>)>,
     map_body: Query<'w, 's, &'static Node, (With<MinimapBody>, Without<AreaLoreBodyNode>)>,
+}
+
+pub fn update_pointer_crosshair(
+    look: Option<Res<PointerLookFrame>>,
+    mut crosshair: Query<&mut Node, With<PointerCrosshair>>,
+) {
+    let display = if look.as_ref().is_some_and(|frame| frame.captured) {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if let Ok(mut node) = crosshair.single_mut()
+        && node.display != display
+    {
+        node.display = display;
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

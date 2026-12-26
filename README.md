@@ -58,7 +58,9 @@ cargo run --release -p szurpily-app -- --lang en --preset targowisko-market
 | `←` `→` | Turn camera left / right |
 | `Space` | Jump (Ground Walk / Water) or Ascend (Free-Fly) |
 | `Shift` | Sprint |
-| Left/Right mouse drag / Touch drag | Look around |
+| Click the 3D view | Capture the mouse for FPS look. `Esc` releases the cursor |
+| Left/Right mouse drag / Touch drag | Look around while the cursor is free |
+| `F11` | Toggle borderless fullscreen on desktop |
 | On-screen D-pad & `Jump` / `Fly` buttons | Mobile/tablet touch steering & actions |
 | `F` | Toggle **Ground Walk** / **Free-Fly** |
 | `E` / `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
