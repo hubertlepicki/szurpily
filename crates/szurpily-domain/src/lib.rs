@@ -6,6 +6,7 @@ pub mod canal;
 pub mod collision;
 pub mod controls;
 pub mod coordinates;
+pub mod dialogue;
 pub mod forest;
 pub mod hillfort;
 pub mod i18n;

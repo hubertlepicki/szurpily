@@ -14,6 +14,8 @@ use crate::{
     animals::GltfAnimatedRig,
     architecture::ArchitectureMaterials,
     assets::{load_cc0_pbr_material, load_repeating_texture, workspace_assets_dir},
+    camera::ExplorerCamera,
+    dialogue::DialogueUiState,
     mesh_kit::MetricMeshBuilder,
     props::build_dugout_canoe_meshes_opts,
     terrain_builder::TerrainResource,
@@ -41,6 +43,7 @@ pub struct NpcRoutine {
     pub mounted: bool,
     pub body_scale: f32,
     pub phase_offset: f32,
+    pub paused_secs: f32,
     pub left_leg: Option<Entity>,
     pub right_leg: Option<Entity>,
     pub left_arm: Option<Entity>,
@@ -82,6 +85,16 @@ struct SharedNpcMeshes {
     horse_saddle: Handle<Mesh>,
     canoe_hull: Handle<Mesh>,
     canoe_trim: Handle<Mesh>,
+    chief_hem_trim: Handle<Mesh>,
+    chief_cuff_trim: Handle<Mesh>,
+    chief_torc: Handle<Mesh>,
+    chief_mantle_fur: Handle<Mesh>,
+    chief_brooch: Handle<Mesh>,
+    chief_cap_band: Handle<Mesh>,
+    chief_sword_blade: Handle<Mesh>,
+    chief_sword_hilt: Handle<Mesh>,
+    chief_staff_shaft: Handle<Mesh>,
+    chief_staff_inlay: Handle<Mesh>,
 }
 
 pub fn spawn_medieval_npcs(
@@ -160,6 +173,23 @@ pub fn spawn_medieval_npcs(
         perceptual_roughness: 0.36,
         ..default()
     });
+    let gilt_silver_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.92, 0.84, 0.58),
+        metallic: 0.90,
+        perceptual_roughness: 0.24,
+        ..default()
+    });
+    let chief_fur_mat = load_cc0_pbr_material(
+        &asset_server,
+        &mut materials,
+        "rough_linen",
+        Vec2::new(6.0, 6.0),
+        Color::srgb(0.14, 0.09, 0.06),
+    );
+    if let Some(mut m) = materials.get_mut(&chief_fur_mat) {
+        m.perceptual_roughness = 0.96;
+        m.reflectance = 0.12;
+    }
     let mail_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.36, 0.37, 0.40),
         metallic: 0.76,
@@ -315,6 +345,7 @@ pub fn spawn_medieval_npcs(
                 mounted: actor.mounted,
                 body_scale,
                 phase_offset: actor.phase_offset,
+                paused_secs: 0.0,
                 left_leg: None,
                 right_leg: None,
                 left_arm: None,
@@ -431,6 +462,46 @@ pub fn spawn_medieval_npcs(
             commands.entity(root).add_child(apron);
         }
 
+        if actor.role == NpcRole::Chief {
+            let hem_trim = commands
+                .spawn((
+                    Mesh3d(shared.chief_hem_trim.clone()),
+                    MeshMaterial3d(gilt_silver_mat.clone()),
+                    Transform::from_translation(rider_offset + Vec3::new(0.0, 0.64, 0.0)),
+                    NotShadowCaster,
+                ))
+                .id();
+            let torc = commands
+                .spawn((
+                    Mesh3d(shared.chief_torc.clone()),
+                    MeshMaterial3d(gilt_silver_mat.clone()),
+                    Transform::from_translation(rider_offset + Vec3::new(0.0, 1.48, 0.0)),
+                    NotShadowCaster,
+                ))
+                .id();
+            let sword_tf = Transform::from_translation(rider_offset + Vec3::new(0.22, 0.95, -0.02))
+                .with_rotation(Quat::from_rotation_x(0.42) * Quat::from_rotation_z(-0.12));
+            let sword_blade = commands
+                .spawn((
+                    Mesh3d(shared.chief_sword_blade.clone()),
+                    MeshMaterial3d(leather_mat.clone()),
+                    sword_tf,
+                    NotShadowCaster,
+                ))
+                .id();
+            let sword_hilt = commands
+                .spawn((
+                    Mesh3d(shared.chief_sword_hilt.clone()),
+                    MeshMaterial3d(gilt_silver_mat.clone()),
+                    sword_tf,
+                    NotShadowCaster,
+                ))
+                .id();
+            commands
+                .entity(root)
+                .add_children(&[hem_trim, torc, sword_blade, sword_hilt]);
+        }
+
         if let Some(cmat) = cloak_mat {
             let cloak = commands
                 .spawn((
@@ -440,15 +511,35 @@ pub fn spawn_medieval_npcs(
                     NotShadowCaster,
                 ))
                 .id();
-            let brooch = commands
-                .spawn((
-                    Mesh3d(shared.buckle_brooch.clone()),
-                    MeshMaterial3d(bronze_mat.clone()),
-                    Transform::from_translation(rider_offset + Vec3::new(-0.15, 1.42, 0.15)),
-                    NotShadowCaster,
-                ))
-                .id();
-            commands.entity(root).add_children(&[cloak, brooch]);
+            if actor.role == NpcRole::Chief {
+                let fur_trim = commands
+                    .spawn((
+                        Mesh3d(shared.chief_mantle_fur.clone()),
+                        MeshMaterial3d(chief_fur_mat.clone()),
+                        Transform::from_translation(rider_offset + Vec3::new(0.0, 1.46, -0.02)),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                let brooch = commands
+                    .spawn((
+                        Mesh3d(shared.chief_brooch.clone()),
+                        MeshMaterial3d(gilt_silver_mat.clone()),
+                        Transform::from_translation(rider_offset + Vec3::new(-0.15, 1.43, 0.175)),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                commands.entity(root).add_children(&[cloak, fur_trim, brooch]);
+            } else {
+                let brooch = commands
+                    .spawn((
+                        Mesh3d(shared.buckle_brooch.clone()),
+                        MeshMaterial3d(bronze_mat.clone()),
+                        Transform::from_translation(rider_offset + Vec3::new(-0.15, 1.42, 0.15)),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                commands.entity(root).add_children(&[cloak, brooch]);
+            }
         }
 
         // 2. Sculpted head with neck, nose, eyes/brows, hair/braid, beard & period headgear
@@ -535,23 +626,43 @@ pub fn spawn_medieval_npcs(
                 commands.entity(head).add_child(cap);
             }
             HeadgearKind::FurTrimmedCap => {
+                let cap_scale = if actor.role == NpcRole::Chief {
+                    Vec3::new(1.04, 1.28, 1.04)
+                } else {
+                    Vec3::ONE
+                };
                 let cap = commands
                     .spawn((
                         Mesh3d(shared.wool_cap.clone()),
                         MeshMaterial3d(tunic_mat.clone()),
-                        Transform::from_xyz(0.0, 0.04, 0.0),
+                        Transform::from_xyz(0.0, 0.04, 0.0).with_scale(cap_scale),
                         NotShadowCaster,
                     ))
                     .id();
                 let brim = commands
                     .spawn((
                         Mesh3d(shared.fur_brim.clone()),
-                        MeshMaterial3d(fur_mat.clone()),
+                        MeshMaterial3d(if actor.role == NpcRole::Chief {
+                            chief_fur_mat.clone()
+                        } else {
+                            fur_mat.clone()
+                        }),
                         Transform::from_xyz(0.0, 0.02, 0.0),
                         NotShadowCaster,
                     ))
                     .id();
                 commands.entity(head).add_children(&[cap, brim]);
+                if actor.role == NpcRole::Chief {
+                    let band = commands
+                        .spawn((
+                            Mesh3d(shared.chief_cap_band.clone()),
+                            MeshMaterial3d(gilt_silver_mat.clone()),
+                            Transform::from_xyz(0.0, 0.062, 0.0),
+                            NotShadowCaster,
+                        ))
+                        .id();
+                    commands.entity(head).add_child(band);
+                }
             }
             HeadgearKind::ConicalHelmet => {
                 let helm = commands
@@ -664,7 +775,41 @@ pub fn spawn_medieval_npcs(
 
         commands.entity(root).add_children(&[left_arm, right_arm]);
 
+        if actor.role == NpcRole::Chief {
+            for arm in [left_arm, right_arm] {
+                let cuff = commands
+                    .spawn((
+                        Mesh3d(shared.chief_cuff_trim.clone()),
+                        MeshMaterial3d(gilt_silver_mat.clone()),
+                        Transform::from_xyz(0.0, -0.42, 0.0),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                commands.entity(arm).add_child(cuff);
+            }
+        }
+
         match actor.attire.carried_item {
+            CarriedItem::ChiefStaff => {
+                let staff_rot = Quat::from_rotation_x(0.10);
+                let shaft = commands
+                    .spawn((
+                        Mesh3d(shared.chief_staff_shaft.clone()),
+                        MeshMaterial3d(mats.dark_timber.clone()),
+                        Transform::from_xyz(-0.04, -0.44, 0.14).with_rotation(staff_rot),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                let inlay = commands
+                    .spawn((
+                        Mesh3d(shared.chief_staff_inlay.clone()),
+                        MeshMaterial3d(gilt_silver_mat.clone()),
+                        Transform::from_xyz(-0.04, -0.44, 0.14).with_rotation(staff_rot),
+                        NotShadowCaster,
+                    ))
+                    .id();
+                commands.entity(right_arm).add_children(&[shaft, inlay]);
+            }
             CarriedItem::BlacksmithHammer => {
                 let haft = commands
                     .spawn((
@@ -789,6 +934,7 @@ pub fn spawn_medieval_npcs(
             mounted: actor.mounted,
             body_scale,
             phase_offset: actor.phase_offset,
+            paused_secs: 0.0,
             left_leg,
             right_leg,
             left_arm: Some(left_arm),
@@ -801,15 +947,55 @@ pub fn spawn_medieval_npcs(
 pub fn animate_npcs_system(
     time: Res<Time>,
     terrain: Res<TerrainResource>,
-    mut roots: Query<(&mut Transform, &NpcRoutine)>,
+    dialogue: Option<Res<DialogueUiState>>,
+    cameras: Query<&Transform, (With<ExplorerCamera>, Without<NpcRoutine>)>,
+    mut roots: Query<(Entity, &mut Transform, &mut NpcRoutine), Without<ExplorerCamera>>,
     mut horse_rigs: Query<&mut GltfAnimatedRig>,
-    mut parts: Query<&mut Transform, Without<NpcRoutine>>,
+    mut parts: Query<&mut Transform, (Without<NpcRoutine>, Without<ExplorerCamera>)>,
 ) {
     let sampler = &terrain.0;
     let t = time.elapsed_secs();
+    let raw_dt = time.delta_secs();
+    let dt = raw_dt.min(0.05);
+    let talking_entity = dialogue
+        .as_ref()
+        .and_then(|d| d.active.map(|a| a.entity));
+    let cam_pos = cameras.single().ok().map(|tf| tf.translation);
 
-    for (mut tf, routine) in &mut roots {
-        let phase = t + routine.phase_offset;
+    for (entity, mut tf, mut routine) in &mut roots {
+        if talking_entity == Some(entity) {
+            routine.paused_secs += raw_dt;
+            if let Some(rig_e) = routine.horse_rig
+                && let Ok(mut rig) = horse_rigs.get_mut(rig_e)
+            {
+                rig.is_moving = false;
+            }
+            if let Some(target_pos) = cam_pos {
+                let dx = target_pos.x - tf.translation.x;
+                let dz = target_pos.z - tf.translation.z;
+                if dx.hypot(dz) > 0.15 {
+                    let desired = Quat::from_rotation_y(dx.atan2(dz));
+                    tf.rotation = tf.rotation.slerp(desired, (dt * 7.5).clamp(0.0, 1.0));
+                }
+            }
+            for limb in [routine.left_leg, routine.right_leg]
+                .into_iter()
+                .flatten()
+            {
+                if let Ok(mut ptf) = parts.get_mut(limb) {
+                    ptf.rotation = ptf.rotation.slerp(Quat::IDENTITY, (dt * 8.0).clamp(0.0, 1.0));
+                }
+            }
+            for arm in [routine.left_arm, routine.right_arm].into_iter().flatten() {
+                if let Ok(mut ptf) = parts.get_mut(arm) {
+                    ptf.rotation = ptf
+                        .rotation
+                        .slerp(Quat::from_rotation_x(-0.14), (dt * 8.0).clamp(0.0, 1.0));
+                }
+            }
+            continue;
+        }
+        let phase = (t - routine.paused_secs) + routine.phase_offset;
         match &routine.behavior {
             NpcBehavior::PatrolLoop {
                 waypoints,
@@ -980,7 +1166,7 @@ pub fn animate_npcs_system(
                 let y = walkable_surface_y(sampler, *station);
                 animate_work_pose(
                     &mut tf,
-                    routine,
+                    &routine,
                     &mut parts,
                     Vec3::from_array(map_height_to_world(*station, y).to_array()),
                     *facing_yaw,
@@ -997,7 +1183,7 @@ pub fn animate_npcs_system(
             } => {
                 animate_work_pose(
                     &mut tf,
-                    routine,
+                    &routine,
                     &mut parts,
                     Vec3::from_array(map_height_to_world(*station, *floor_y).to_array()),
                     *facing_yaw,
@@ -1037,7 +1223,7 @@ pub fn animate_npcs_system(
 fn animate_work_pose(
     tf: &mut Transform,
     routine: &NpcRoutine,
-    parts: &mut Query<&mut Transform, Without<NpcRoutine>>,
+    parts: &mut Query<&mut Transform, (Without<NpcRoutine>, Without<ExplorerCamera>)>,
     world_pos: Vec3,
     facing_yaw: f32,
     work_kind: WorkKind,
@@ -1551,6 +1737,85 @@ fn build_shared_npc_meshes(meshes: &mut Assets<Mesh>) -> SharedNpcMeshes {
 
     let (canoe_hull, canoe_trim) = build_dugout_canoe_meshes_opts(meshes, false);
 
+    // Chief Šjurpa (Kunigas) elite 13th-century Baltic regalia meshes
+    let mut chief_hem_trim = MetricMeshBuilder::new();
+    let hem_profile = [(0.264_f32, -0.025_f32), (0.268, 0.0), (0.260, 0.032)];
+    chief_hem_trim.add_lathe(Vec3::ZERO, &hem_profile, 12, 0.4);
+
+    let mut chief_cuff_trim = MetricMeshBuilder::new();
+    let cuff_profile = [(0.068_f32, -0.022_f32), (0.070, 0.0), (0.066, 0.022)];
+    chief_cuff_trim.add_lathe(Vec3::ZERO, &cuff_profile, 8, 0.25);
+
+    let mut chief_torc = MetricMeshBuilder::new();
+    let torc_profile = [(0.118_f32, -0.016_f32), (0.132, 0.0), (0.118, 0.016)];
+    chief_torc.add_lathe(Vec3::ZERO, &torc_profile, 12, 0.3);
+
+    let mut chief_mantle_fur = MetricMeshBuilder::new();
+    chief_mantle_fur.add_log(
+        Vec3::new(-0.27, 0.01, 0.03),
+        Vec3::new(0.27, 0.01, 0.03),
+        0.108,
+        0.108,
+        8,
+        0.7,
+    );
+    chief_mantle_fur.add_box(
+        Vec3::new(0.0, -0.38, -0.115),
+        Vec3::new(0.56, 0.94, 0.055),
+        Quat::from_rotation_x(0.16),
+        0.9,
+    );
+
+    let mut chief_brooch = MetricMeshBuilder::new();
+    chief_brooch.add_box(Vec3::ZERO, Vec3::new(0.095, 0.095, 0.032), Quat::from_rotation_z(std::f32::consts::FRAC_PI_4), 0.2);
+
+    let mut chief_cap_band = MetricMeshBuilder::new();
+    let band_profile = [(0.136_f32, -0.014_f32), (0.140, 0.0), (0.136, 0.014)];
+    chief_cap_band.add_lathe(Vec3::ZERO, &band_profile, 12, 0.3);
+
+    let mut chief_sword_blade = MetricMeshBuilder::new();
+    chief_sword_blade.add_box(
+        Vec3::new(0.0, -0.40, 0.0),
+        Vec3::new(0.055, 0.78, 0.038),
+        Quat::IDENTITY,
+        0.5,
+    );
+
+    let mut chief_sword_hilt = MetricMeshBuilder::new();
+    chief_sword_hilt.add_box(Vec3::new(0.0, 0.02, 0.0), Vec3::new(0.18, 0.032, 0.042), Quat::IDENTITY, 0.2);
+    chief_sword_hilt.add_log(Vec3::new(0.0, 0.03, 0.0), Vec3::new(0.0, 0.16, 0.0), 0.022, 0.020, 6, 0.2);
+    chief_sword_hilt.add_box(Vec3::new(0.0, 0.18, 0.0), Vec3::new(0.055, 0.045, 0.045), Quat::IDENTITY, 0.2);
+
+    let mut chief_staff_shaft = MetricMeshBuilder::new();
+    chief_staff_shaft.add_log(
+        Vec3::new(0.0, -0.88, 0.0),
+        Vec3::new(0.0, 1.05, 0.0),
+        0.026,
+        0.022,
+        7,
+        0.9,
+    );
+
+    let mut chief_staff_inlay = MetricMeshBuilder::new();
+    for ring_y in [0.22_f32, 0.58, 0.92] {
+        chief_staff_inlay.add_log(
+            Vec3::new(0.0, ring_y - 0.035, 0.0),
+            Vec3::new(0.0, ring_y + 0.035, 0.0),
+            0.030,
+            0.030,
+            7,
+            0.2,
+        );
+    }
+    chief_staff_inlay.add_log(
+        Vec3::new(0.0, 1.03, 0.0),
+        Vec3::new(0.0, 1.38, 0.0),
+        0.048,
+        0.006,
+        6,
+        0.3,
+    );
+
     SharedNpcMeshes {
         torso: meshes.add(torso.build()),
         belt_and_pouch: meshes.add(belt_and_pouch.build()),
@@ -1585,5 +1850,15 @@ fn build_shared_npc_meshes(meshes: &mut Assets<Mesh>) -> SharedNpcMeshes {
         horse_saddle: meshes.add(horse_saddle.build()),
         canoe_hull,
         canoe_trim,
+        chief_hem_trim: meshes.add(chief_hem_trim.build()),
+        chief_cuff_trim: meshes.add(chief_cuff_trim.build()),
+        chief_torc: meshes.add(chief_torc.build()),
+        chief_mantle_fur: meshes.add(chief_mantle_fur.build()),
+        chief_brooch: meshes.add(chief_brooch.build()),
+        chief_cap_band: meshes.add(chief_cap_band.build()),
+        chief_sword_blade: meshes.add(chief_sword_blade.build()),
+        chief_sword_hilt: meshes.add(chief_sword_hilt.build()),
+        chief_staff_shaft: meshes.add(chief_staff_shaft.build()),
+        chief_staff_inlay: meshes.add(chief_staff_inlay.build()),
     }
 }

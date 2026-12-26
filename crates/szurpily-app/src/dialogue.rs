@@ -1,0 +1,882 @@
+use bevy::{ecs::system::SystemParam, prelude::*};
+use szurpily_domain::{
+    controls::ResponsiveHudLayout,
+    dialogue::{
+        resolve_dialogue, write_localized_short_name, write_localized_speaker_header,
+    },
+    i18n::{Language, ui_strings},
+    npcs::NpcRole,
+};
+
+use crate::{
+    camera::{ExplorerCamera, PointerLockSuppressed, WorldCollidersResource},
+    hud::{
+        ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudLayoutSlot, HudOverlayRoot, HudPointerBlocker,
+        TouchControlAction, VirtualControlsState,
+    },
+    npcs::DialogueReadyNpc,
+};
+
+const DIALOGUE_BG: Color = Color::srgba(0.08, 0.07, 0.05, 0.92);
+const CHIEF_GOLD_BORDER: Color = Color::srgba(0.96, 0.78, 0.26, 0.92);
+pub const DIALOGUE_CHOICE_ACTIVE_BG: Color = Color::srgba(0.30, 0.23, 0.11, 0.92);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearbyNpcInfo {
+    pub entity: Entity,
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub role: NpcRole,
+    pub topic_id: &'static str,
+    pub interaction_radius_m: f32,
+    pub world_pos: Vec3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActiveDialogue {
+    pub entity: Entity,
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub role: NpcRole,
+    pub topic_id: &'static str,
+    pub interaction_radius_m: f32,
+    pub selected_choice: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActiveMinimapNpcInfo {
+    pub entity: Entity,
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub role: NpcRole,
+    pub topic_id: &'static str,
+    pub world_pos: Vec3,
+    pub in_dialogue: bool,
+}
+
+/// Live NPC proximity prompt, active conversation state, and minimap NPC highlight target.
+#[derive(Resource, Default, Debug)]
+pub struct DialogueUiState {
+    pub nearby_npc: Option<NearbyNpcInfo>,
+    pub active: Option<ActiveDialogue>,
+    pub minimap_highlight: Option<ActiveMinimapNpcInfo>,
+    /// True whenever dialogue was open at the start or end of this frame (consumes digit keys 1..0).
+    pub consumed_digit_keys_this_frame: bool,
+    /// Optional forced speaker ID used by headless visual QA (`--open-dialogue <id>`).
+    pub forced_open_npc_id: Option<String>,
+}
+
+impl DialogueUiState {
+    pub fn is_open(&self) -> bool {
+        self.active.is_some()
+    }
+}
+
+#[derive(Component)]
+pub struct ProximityPromptRoot;
+
+#[derive(Component)]
+pub struct ProximityPromptText;
+
+#[derive(Component)]
+pub struct DialoguePanelRoot;
+
+#[derive(Component)]
+pub struct DialogueChiefBadge;
+
+#[derive(Component)]
+pub struct DialogueSpeakerText;
+
+#[derive(Component)]
+pub struct DialogueBodyText;
+
+#[derive(Component)]
+pub struct DialogueChoiceText(pub usize);
+
+#[derive(Component)]
+pub struct DialogueCloseText;
+
+pub fn spawn_dialogue_ui(
+    root: &mut ChildSpawnerCommands,
+    font: Handle<Font>,
+    lang: Language,
+    layout: &ResponsiveHudLayout,
+) {
+    let strings = ui_strings(lang);
+    let compact = layout.compact;
+    let prompt_bottom = if compact { 42.0 } else { 22.0 };
+    let panel_bottom = if compact { 42.0 } else { 22.0 };
+    let panel_max_w = if compact { 420.0 } else { 560.0 };
+
+    // 1. Bottom-center proximity interaction prompt (tappable on mobile/desktop)
+    root.spawn((
+        Name::new("NPC Proximity Prompt"),
+        ProximityPromptRoot,
+        HudLayoutSlot::ProximityPrompt,
+        TouchControlAction::Interact,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(prompt_bottom),
+            left: Val::Percent(50.0),
+            margin: UiRect::left(Val::Px(-128.0)),
+            width: Val::Px(256.0),
+            padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.5)),
+            border_radius: BorderRadius::all(Val::Px(10.0)),
+            display: Display::None,
+            ..default()
+        },
+        BorderColor::all(CHIEF_GOLD_BORDER),
+        BackgroundColor(BTN_IDLE_BG),
+    ))
+    .with_children(|pill| {
+        pill.spawn((
+            ProximityPromptText,
+            Text::new(""),
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(if compact { 12.0 } else { 13.0 }),
+                ..default()
+            },
+            TextColor(Color::srgb(0.97, 0.89, 0.64)),
+            Pickable::IGNORE,
+        ));
+    });
+
+    // 2. Bottom-center medieval dialogue card
+    root.spawn((
+        Name::new("NPC Dialogue Panel"),
+        DialoguePanelRoot,
+        HudLayoutSlot::DialoguePanel,
+        HudPointerBlocker,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(panel_bottom),
+            left: Val::Percent(50.0),
+            margin: UiRect::left(Val::Px(-panel_max_w * 0.5)),
+            width: Val::Px(panel_max_w),
+            padding: UiRect::axes(
+                Val::Px(if compact { 12.0 } else { 16.0 }),
+                Val::Px(if compact { 8.0 } else { 12.0 }),
+            ),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(if compact { 5.0 } else { 8.0 }),
+            border: UiRect {
+                left: Val::Px(3.0),
+                right: Val::Px(1.5),
+                top: Val::Px(1.5),
+                bottom: Val::Px(1.5),
+            },
+            border_radius: BorderRadius::all(Val::Px(8.0)),
+            display: Display::None,
+            ..default()
+        },
+        BorderColor::all(BTN_BORDER),
+        BackgroundColor(DIALOGUE_BG),
+    ))
+    .with_children(|card| {
+        // Gold Chief badge (shown only for Chief Šjurpa)
+        card.spawn((
+            DialogueChiefBadge,
+            Text::new(strings.chief_badge),
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(if compact { 9.5 } else { 10.5 }),
+                ..default()
+            },
+            TextColor(Color::srgb(0.96, 0.78, 0.26)),
+            Pickable::IGNORE,
+        ));
+
+        // Speaker name & role header
+        card.spawn((
+            DialogueSpeakerText,
+            Text::new(""),
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(if compact { 13.0 } else { 15.0 }),
+                ..default()
+            },
+            TextColor(Color::srgb(0.97, 0.87, 0.60)),
+            Pickable::IGNORE,
+        ));
+
+        // Greeting or selected choice reply
+        card.spawn((
+            DialogueBodyText,
+            Text::new(""),
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(if compact { 11.5 } else { 13.0 }),
+                ..default()
+            },
+            TextColor(Color::srgb(0.94, 0.92, 0.87)),
+            Pickable::IGNORE,
+        ));
+
+        // Two clickable/hotkeyed player dialogue choices
+        for (idx, action) in [
+            (0usize, TouchControlAction::DialogueChoice1),
+            (1usize, TouchControlAction::DialogueChoice2),
+        ] {
+            card.spawn((
+                action,
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::axes(
+                        Val::Px(10.0),
+                        Val::Px(if compact { 5.0 } else { 7.0 }),
+                    ),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BorderColor::all(BTN_BORDER),
+                BackgroundColor(BTN_IDLE_BG),
+            ))
+            .with_children(|btn| {
+                btn.spawn((
+                    DialogueChoiceText(idx),
+                    Text::new(""),
+                    TextFont {
+                        font: font.clone().into(),
+                        font_size: FontSize::Px(if compact { 11.0 } else { 12.0 }),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.95, 0.89, 0.72)),
+                    Pickable::IGNORE,
+                ));
+            });
+        }
+
+        // Compact bottom-right close pill
+        card.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|footer| {
+            footer
+                .spawn((
+                    TouchControlAction::DialogueClose,
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BorderColor::all(BTN_BORDER),
+                    BackgroundColor(BTN_IDLE_BG),
+                ))
+                .with_children(|btn| {
+                    btn.spawn((
+                        DialogueCloseText,
+                        Text::new(strings.dialogue_close),
+                        TextFont {
+                            font: font.clone().into(),
+                            font_size: FontSize::Px(if compact { 10.5 } else { 11.5 }),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.90, 0.84, 0.70)),
+                        Pickable::IGNORE,
+                    ));
+                });
+        });
+    });
+}
+
+#[derive(SystemParam)]
+pub struct DialogueInputs<'w> {
+    keys: Option<Res<'w, ButtonInput<KeyCode>>>,
+    virtual_controls: Option<Res<'w, VirtualControlsState>>,
+    colliders: Option<Res<'w, WorldCollidersResource>>,
+    lang: Res<'w, ActiveLanguage>,
+    suppressed: Option<ResMut<'w, PointerLockSuppressed>>,
+    state: ResMut<'w, DialogueUiState>,
+}
+
+type PromptRootQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<ProximityPromptRoot>,
+        Without<DialoguePanelRoot>,
+        Without<DialogueChiefBadge>,
+    ),
+>;
+
+type PanelRootQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Node, &'static mut BorderColor),
+    (
+        With<DialoguePanelRoot>,
+        Without<ProximityPromptRoot>,
+        Without<DialogueChiefBadge>,
+    ),
+>;
+
+type ChiefBadgeQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Node, &'static mut Text),
+    (
+        With<DialogueChiefBadge>,
+        Without<ProximityPromptRoot>,
+        Without<DialoguePanelRoot>,
+        Without<ProximityPromptText>,
+        Without<DialogueSpeakerText>,
+        Without<DialogueBodyText>,
+        Without<DialogueChoiceText>,
+        Without<DialogueCloseText>,
+    ),
+>;
+
+type DialogueTextQueries<'w, 's> = (
+    Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<ProximityPromptText>,
+            Without<DialogueChiefBadge>,
+            Without<DialogueSpeakerText>,
+            Without<DialogueBodyText>,
+            Without<DialogueChoiceText>,
+            Without<DialogueCloseText>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<DialogueSpeakerText>,
+            Without<DialogueChiefBadge>,
+            Without<ProximityPromptText>,
+            Without<DialogueBodyText>,
+            Without<DialogueChoiceText>,
+            Without<DialogueCloseText>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<DialogueBodyText>,
+            Without<DialogueChiefBadge>,
+            Without<ProximityPromptText>,
+            Without<DialogueSpeakerText>,
+            Without<DialogueChoiceText>,
+            Without<DialogueCloseText>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        (&'static DialogueChoiceText, &'static mut Text),
+        (
+            Without<DialogueChiefBadge>,
+            Without<ProximityPromptText>,
+            Without<DialogueSpeakerText>,
+            Without<DialogueBodyText>,
+            Without<DialogueCloseText>,
+        ),
+    >,
+    Query<
+        'w,
+        's,
+        &'static mut Text,
+        (
+            With<DialogueCloseText>,
+            Without<DialogueChiefBadge>,
+            Without<ProximityPromptText>,
+            Without<DialogueSpeakerText>,
+            Without<DialogueBodyText>,
+            Without<DialogueChoiceText>,
+        ),
+    >,
+);
+
+#[derive(SystemParam)]
+pub struct DialogueUiNodes<'w, 's> {
+    root_vis: Query<'w, 's, &'static Visibility, With<HudOverlayRoot>>,
+    prompt_root: PromptRootQuery<'w, 's>,
+    panel_root: PanelRootQuery<'w, 's>,
+    chief_badge: ChiefBadgeQuery<'w, 's>,
+    texts: DialogueTextQueries<'w, 's>,
+}
+
+#[derive(SystemParam)]
+pub struct DialogueScratch<'s> {
+    short_buf: Local<'s, String>,
+    prompt_buf: Local<'s, String>,
+    header_buf: Local<'s, String>,
+    choice_buf: Local<'s, String>,
+}
+
+/// Detects the nearest facing `DialogueReadyNpc`, handles `[E]` / `1` / `2` / `Esc` and touch taps,
+/// synchronizes `PointerLockSuppressed`, and updates the dialogue card & minimap highlight target.
+pub fn update_npc_dialogue_system(
+    mut inputs: DialogueInputs,
+    cameras: Query<(&Transform, &ExplorerCamera)>,
+    npcs: Query<(Entity, &Transform, &DialogueReadyNpc)>,
+    mut ui: DialogueUiNodes,
+    mut scratch: DialogueScratch,
+) {
+    let Ok((cam_tf, cam_ctrl)) = cameras.single() else {
+        return;
+    };
+    let cam_pos = cam_tf.translation;
+    let cam_fwd = Vec3::new(cam_tf.forward().x, 0.0, cam_tf.forward().z).normalize_or_zero();
+    let cam_map = szurpily_domain::coordinates::world_to_map(
+        szurpily_domain::coordinates::WorldPoint::new(cam_pos.x, cam_pos.y, cam_pos.z),
+    );
+    let was_open = inputs.state.is_open();
+
+    // Optional deterministic headless QA open hook (`--open-dialogue <npc-id>`)
+    if inputs.state.active.is_none()
+        && let Some(forced_id) = inputs.state.forced_open_npc_id.as_deref()
+        && let Some((entity, _tf, npc)) = npcs.iter().find(|(_, _, n)| n.id == forced_id)
+    {
+        inputs.state.active = Some(ActiveDialogue {
+            entity,
+            id: npc.id,
+            display_name: npc.display_name,
+            role: npc.role,
+            topic_id: npc.topic_id,
+            interaction_radius_m: npc.interaction_radius_m,
+            selected_choice: None,
+        });
+    }
+
+    // 1. Find nearest facing, unobstructed DialogueReadyNpc within interaction_radius_m (Ground Walk only)
+    let mut best_nearby: Option<(f32, NearbyNpcInfo)> = None;
+    if !cam_ctrl.free_fly {
+        for (entity, tf, npc) in &npcs {
+            let delta = tf.translation - cam_pos;
+            let horiz_dist = delta.x.hypot(delta.z);
+            // Chest height (~y + 1.0) vs player eye height: blocks talking across rampart/tower floors
+            let vert_dist = (tf.translation.y + 1.0 - cam_pos.y).abs();
+            if horiz_dist > npc.interaction_radius_m || vert_dist > 2.2 {
+                continue;
+            }
+            let dir_xz = Vec3::new(delta.x, 0.0, delta.z).normalize_or_zero();
+            let facing_dot = if horiz_dist < 0.8 {
+                1.0
+            } else {
+                cam_fwd.dot(dir_xz)
+            };
+            if facing_dot < -0.15 && horiz_dist > 1.5 {
+                continue;
+            }
+            if let Some(ref colliders) = inputs.colliders {
+                let npc_map = szurpily_domain::coordinates::world_to_map(
+                    szurpily_domain::coordinates::WorldPoint::new(
+                        tf.translation.x,
+                        tf.translation.y,
+                        tf.translation.z,
+                    ),
+                );
+                if !colliders.0.has_line_of_sight(cam_map, npc_map) {
+                    continue;
+                }
+            }
+            let score = horiz_dist - facing_dot * 0.9;
+            let info = NearbyNpcInfo {
+                entity,
+                id: npc.id,
+                display_name: npc.display_name,
+                role: npc.role,
+                topic_id: npc.topic_id,
+                interaction_radius_m: npc.interaction_radius_m,
+                world_pos: tf.translation,
+            };
+            if best_nearby.as_ref().is_none_or(|(best_s, _)| score < *best_s) {
+                best_nearby = Some((score, info));
+            }
+        }
+    }
+    let next_nearby = best_nearby.map(|(_, info)| info);
+    if inputs.state.nearby_npc != next_nearby {
+        inputs.state.nearby_npc = next_nearby;
+    }
+
+    // 2. Read keyboard & virtual touch interaction edges
+    let e_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::KeyE));
+    let esc_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::Escape));
+    let k1_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::Digit1));
+    let k2_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::Digit2));
+    let k3_pressed = inputs
+        .keys
+        .as_ref()
+        .is_some_and(|k| k.just_pressed(KeyCode::Digit3));
+
+    let (v_interact, v_c1, v_c2, v_close) = inputs
+        .virtual_controls
+        .as_ref()
+        .map(|vc| {
+            (
+                vc.interact_just_pressed,
+                vc.dialogue_choice1_just_pressed,
+                vc.dialogue_choice2_just_pressed,
+                vc.dialogue_close_just_pressed,
+            )
+        })
+        .unwrap_or((false, false, false, false));
+
+    let interact_triggered = (!cam_ctrl.free_fly && e_pressed) || v_interact;
+
+    // 3. Advance active dialogue state machine
+    let forced_open = inputs.state.forced_open_npc_id.is_some();
+    if let Some(active) = inputs.state.active {
+        let out_of_range = if forced_open {
+            false
+        } else {
+            match npcs.get(active.entity) {
+                Ok((_, tf, _)) => {
+                    let d = tf.translation - cam_pos;
+                    d.x.hypot(d.z) > active.interaction_radius_m + 2.5 || (d.y + 1.0).abs() > 5.0
+                }
+                Err(_) => true,
+            }
+        };
+        if cam_ctrl.free_fly || out_of_range || esc_pressed || k3_pressed || v_close || interact_triggered {
+            inputs.state.active = None;
+        } else if k1_pressed || v_c1 {
+            if let Some(ref mut act) = inputs.state.active {
+                act.selected_choice = Some(0);
+            }
+        } else if (k2_pressed || v_c2)
+            && let Some(ref mut act) = inputs.state.active
+        {
+            act.selected_choice = Some(1);
+        }
+    } else if interact_triggered && let Some(near) = inputs.state.nearby_npc {
+        inputs.state.active = Some(ActiveDialogue {
+            entity: near.entity,
+            id: near.id,
+            display_name: near.display_name,
+            role: near.role,
+            topic_id: near.topic_id,
+            interaction_radius_m: near.interaction_radius_m,
+            selected_choice: None,
+        });
+    }
+
+    // 4. Synchronize persistent PointerLockSuppressed & digit-key consumption flag
+    let dialogue_open = inputs.state.is_open();
+    let consume_digits = was_open || dialogue_open;
+    if inputs.state.consumed_digit_keys_this_frame != consume_digits {
+        inputs.state.consumed_digit_keys_this_frame = consume_digits;
+    }
+    if let Some(ref mut suppressed) = inputs.suppressed {
+        suppressed.set_if_neq(PointerLockSuppressed(dialogue_open));
+    }
+
+    // 5. Update active minimap NPC highlight target (active speaker wins over nearby NPC)
+    let next_highlight = if let Some(active) = inputs.state.active {
+        npcs.get(active.entity).ok().map(|(_, tf, _)| ActiveMinimapNpcInfo {
+            entity: active.entity,
+            id: active.id,
+            display_name: active.display_name,
+            role: active.role,
+            topic_id: active.topic_id,
+            world_pos: tf.translation,
+            in_dialogue: true,
+        })
+    } else {
+        inputs.state.nearby_npc.map(|near| ActiveMinimapNpcInfo {
+            entity: near.entity,
+            id: near.id,
+            display_name: near.display_name,
+            role: near.role,
+            topic_id: near.topic_id,
+            world_pos: near.world_pos,
+            in_dialogue: false,
+        })
+    };
+    if inputs.state.minimap_highlight != next_highlight {
+        inputs.state.minimap_highlight = next_highlight;
+    }
+
+    // 6. Sync HUD prompt and dialogue panel nodes (skip writes when unchanged)
+    let hud_hidden = ui
+        .root_vis
+        .single()
+        .map(|v| *v == Visibility::Hidden)
+        .unwrap_or(false);
+    let lang = inputs.lang.0;
+    let strings = ui_strings(lang);
+
+    let show_prompt = !hud_hidden && !dialogue_open && inputs.state.nearby_npc.is_some();
+    if let Ok(mut prompt_node) = ui.prompt_root.single_mut() {
+        let desired = if show_prompt {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if prompt_node.display != desired {
+            prompt_node.display = desired;
+        }
+    }
+    if show_prompt
+        && let Some(near) = inputs.state.nearby_npc
+        && let Ok(mut prompt_text) = ui.texts.0.single_mut()
+    {
+        write_localized_short_name(
+            near.id,
+            near.display_name,
+            near.role,
+            near.topic_id,
+            lang,
+            &mut scratch.short_buf,
+        );
+        scratch.prompt_buf.clear();
+        scratch.prompt_buf.push_str(strings.talk_prompt_prefix);
+        scratch.prompt_buf.push(' ');
+        scratch.prompt_buf.push_str(&scratch.short_buf);
+        if prompt_text.as_str() != scratch.prompt_buf.as_str() {
+            prompt_text.0.clear();
+            prompt_text.0.push_str(&scratch.prompt_buf);
+        }
+    }
+
+    let show_panel = !hud_hidden && dialogue_open;
+    if let Ok((mut panel_node, mut border)) = ui.panel_root.single_mut() {
+        let desired = if show_panel {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if panel_node.display != desired {
+            panel_node.display = desired;
+        }
+        if let Some(active) = inputs.state.active {
+            let script = resolve_dialogue(active.id, active.role, active.topic_id);
+            let accent = if script.is_chief {
+                CHIEF_GOLD_BORDER
+            } else {
+                BTN_BORDER
+            };
+            let desired_border = BorderColor {
+                left: if script.is_chief {
+                    CHIEF_GOLD_BORDER
+                } else {
+                    Color::srgba(0.90, 0.74, 0.38, 0.88)
+                },
+                right: accent,
+                top: accent,
+                bottom: accent,
+            };
+            border.set_if_neq(desired_border);
+        }
+    }
+
+    if !show_panel {
+        return;
+    }
+    let Some(active) = inputs.state.active else {
+        return;
+    };
+    let script = resolve_dialogue(active.id, active.role, active.topic_id);
+
+    if let Ok((mut badge_node, mut badge_text)) = ui.chief_badge.single_mut() {
+        let desired = if script.is_chief {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if badge_node.display != desired {
+            badge_node.display = desired;
+        }
+        if script.is_chief && badge_text.as_str() != strings.chief_badge {
+            badge_text.0.clear();
+            badge_text.0.push_str(strings.chief_badge);
+        }
+    }
+
+    if let Ok(mut speaker_text) = ui.texts.1.single_mut() {
+        write_localized_speaker_header(
+            active.id,
+            active.display_name,
+            active.role,
+            active.topic_id,
+            lang,
+            &mut scratch.header_buf,
+        );
+        if speaker_text.as_str() != scratch.header_buf.as_str() {
+            speaker_text.0.clear();
+            speaker_text.0.push_str(&scratch.header_buf);
+        }
+    }
+
+    if let Ok(mut body_text) = ui.texts.2.single_mut() {
+        let desired_body = match active.selected_choice {
+            Some(idx) if idx < script.choices.len() => script.choices[idx].reply.get(lang),
+            _ => script.greeting.get(lang),
+        };
+        if body_text.as_str() != desired_body {
+            body_text.0.clear();
+            body_text.0.push_str(desired_body);
+        }
+    }
+
+    for (choice_slot, mut text) in &mut ui.texts.3 {
+        if let Some(choice) = script.choices.get(choice_slot.0) {
+            scratch.choice_buf.clear();
+            scratch
+                .choice_buf
+                .push_str(if choice_slot.0 == 0 { "[1] " } else { "[2] " });
+            scratch.choice_buf.push_str(choice.prompt.get(lang));
+            if text.as_str() != scratch.choice_buf.as_str() {
+                text.0.clear();
+                text.0.push_str(&scratch.choice_buf);
+            }
+        }
+    }
+
+    if let Ok(mut close_text) = ui.texts.4.single_mut()
+        && close_text.as_str() != strings.dialogue_close
+    {
+        close_text.0.clear();
+        close_text.0.push_str(strings.dialogue_close);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use szurpily_domain::{dialogue::CHIEF_SJURPA_ID, npcs::NpcFaction};
+
+    fn setup_dialogue_world(free_fly: bool) -> (World, Schedule) {
+        let mut world = World::new();
+        world.insert_resource(ButtonInput::<KeyCode>::default());
+        world.insert_resource(VirtualControlsState::default());
+        world.insert_resource(ActiveLanguage(Language::En));
+        world.insert_resource(PointerLockSuppressed::default());
+        world.insert_resource(DialogueUiState::default());
+
+        // Camera at origin looking toward -Z (North)
+        world.spawn((
+            Transform::from_xyz(0.0, 1.72, 0.0).looking_at(Vec3::new(0.0, 1.72, -5.0), Vec3::Y),
+            ExplorerCamera {
+                free_fly,
+                ..default()
+            },
+        ));
+        world.spawn((
+            Transform::from_xyz(0.0, 0.0, -2.5),
+            DialogueReadyNpc {
+                id: CHIEF_SJURPA_ID,
+                display_name: "Chief Šjurpa",
+                role: NpcRole::Chief,
+                faction: NpcFaction::Yotvingian,
+                district: "Castle Hill — Upper Citadel",
+                topic_id: "sjurpa_kunigas_chief_1270",
+                interaction_radius_m: 4.0,
+                greeting_hint: "Chief",
+            },
+        ));
+        let mut schedule = Schedule::default();
+        schedule.add_systems(update_npc_dialogue_system);
+        (world, schedule)
+    }
+
+    #[test]
+    fn e_opens_dialogue_suppresses_pointer_lock_selects_choice_and_respects_free_fly() {
+        let (mut world, mut schedule) = setup_dialogue_world(false);
+
+        // Idle frame detects Chief Šjurpa nearby without opening dialogue
+        schedule.run(&mut world);
+        assert!(world.resource::<DialogueUiState>().nearby_npc.is_some());
+        assert!(!world.resource::<DialogueUiState>().is_open());
+        assert!(!world.resource::<PointerLockSuppressed>().0);
+
+        // Pressing E opens dialogue and sets PointerLockSuppressed(true)
+        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        schedule.run(&mut world);
+        assert!(world.resource::<DialogueUiState>().is_open());
+        assert!(world.resource::<PointerLockSuppressed>().0);
+        assert!(
+            world
+                .resource::<DialogueUiState>()
+                .minimap_highlight
+                .is_some_and(|h| h.in_dialogue)
+        );
+
+        // Pressing 2 selects choice index 1
+        world.resource_mut::<ButtonInput<KeyCode>>().clear();
+        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Digit2);
+        schedule.run(&mut world);
+        assert_eq!(
+            world.resource::<DialogueUiState>().active.unwrap().selected_choice,
+            Some(1)
+        );
+
+        // Pressing Esc closes dialogue and releases PointerLockSuppressed
+        world.resource_mut::<ButtonInput<KeyCode>>().clear();
+        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Escape);
+        schedule.run(&mut world);
+        assert!(!world.resource::<DialogueUiState>().is_open());
+        assert!(!world.resource::<PointerLockSuppressed>().0);
+
+        // Pressing Digit3 closes dialogue AND consumes digit keys for this frame so camera presets do not fire
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        schedule.run(&mut world);
+        assert!(world.resource::<DialogueUiState>().is_open());
+
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Digit3);
+        schedule.run(&mut world);
+        assert!(!world.resource::<DialogueUiState>().is_open());
+        assert!(
+            world
+                .resource::<DialogueUiState>()
+                .consumed_digit_keys_this_frame,
+            "closing dialogue via Digit3 must still consume digit keys for the remainder of the frame"
+        );
+        assert!(!world.resource::<PointerLockSuppressed>().0);
+
+        // Next idle frame clears consumed_digit_keys_this_frame
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        schedule.run(&mut world);
+        assert!(
+            !world
+                .resource::<DialogueUiState>()
+                .consumed_digit_keys_this_frame
+        );
+
+        // In Free-Fly mode, pressing E must NOT open dialogue (reserved for Free-Fly ascend)
+        let (mut fly_world, mut fly_sched) = setup_dialogue_world(true);
+        fly_world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyE);
+        fly_sched.run(&mut fly_world);
+        assert!(!fly_world.resource::<DialogueUiState>().is_open());
+        assert!(fly_world.resource::<DialogueUiState>().nearby_npc.is_none());
+    }
+}
