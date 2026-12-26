@@ -6,7 +6,7 @@ This interactive 3D reconstruction depicts the Yotvingian (*Jaćwingowie* / Sudo
 
 ### Primary Sources Used
 - Historical synthesis based on the Galician–Volhynian Chronicle, Peter of Dusburg (*Chronicon terrae Prussiae*, 1326), Marcin Engel's excavations, and 2026 Mosiężysko findings.
-- **Marcin Engel**, *Jaćwieskie ośrodki grodowe* (National Heritage Board of Poland, 2020), plates extracted to `references/images/engel_p162-162.png`, `engel_p170-170.png`, `engel_p171-171.png`, `engel_p173-173.png`.
+- **Marcin Engel**, *Jaćwieskie ośrodki grodowe* (State Archaeological Museum in Warsaw & University of Warsaw Faculty of Archaeology, Warsaw 2020), plates extracted to `references/images/engel_p162-162.png`, `engel_p170-170.png`, `engel_p171-171.png`, `engel_p173-173.png`.
 - **Tomasz Żebrowski & Cezary Sobczak** 3D archaeological visualizations (`references/images/04_podgrodzie_rekonstrukcja.png`, `03_plan_gory_zamkowej.png`, `izba_pamieci_gora_zamkowa.jpg`).
 - **Polish Geoportal (GUGiK) 1m LiDAR DTM & Aerial Orthophoto** (`references/gis/`): real elevation data for `EPSG:2180` box `N=[714000, 715024], E=[752500, 753524]`.
 

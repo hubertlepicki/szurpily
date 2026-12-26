@@ -1,16 +1,18 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Szurpiły · 1270 AD — Rekonstrukcja 3D grodu Jaćwingów</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Educational Reconstruction of the Yotvingian Settlement in Szurpiły (c. 1270 AD)</title>
   <style>
     :root {
       --bg: #0f1419;
-      --panel: rgba(16, 22, 27, 0.86);
+      --panel: rgba(16, 22, 27, 0.88);
+      --card: rgba(13, 18, 23, 0.78);
       --gold: #e5c67b;
+      --gold-soft: rgba(229, 198, 123, 0.78);
       --text: #ece7dc;
-      --muted: #b5b2a8;
+      --muted: #b8b5ab;
       --border: rgba(229, 198, 123, 0.28);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -21,10 +23,6 @@
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
     }
     #stage {
       position: fixed;
@@ -33,6 +31,9 @@
       height: 100vh;
       height: 100dvh;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
     #szurpily-canvas {
       width: 100%;
@@ -41,6 +42,28 @@
       outline: none;
       touch-action: none;
     }
+    #about-btn {
+      position: absolute;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: calc(max(16px, env(safe-area-inset-bottom)) + 106px);
+      z-index: 12;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: rgba(18, 16, 14, 0.76);
+      color: var(--gold);
+      font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      cursor: pointer;
+      display: none;
+    }
+    #about-btn.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    #about-btn:hover {
+      background: rgba(42, 36, 28, 0.88);
+    }
     #loading-overlay {
       position: fixed;
       inset: 0;
@@ -48,91 +71,273 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 1rem;
-      padding: 2rem;
-      text-align: center;
-      background: radial-gradient(circle at 50% 35%, #1d2a34 0%, #0d1217 75%);
-      transition: opacity 0.6s ease;
+      justify-content: safe center;
+      padding: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+        max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      background: radial-gradient(circle at 50% 25%, rgba(27, 40, 50, 0.94) 0%, rgba(12, 17, 22, 0.96) 75%);
+      transition: opacity 0.45s ease;
     }
     #loading-overlay.hidden {
       opacity: 0;
       pointer-events: none;
     }
+    .splash-card {
+      width: 100%;
+      max-width: 44rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.9rem;
+      padding: 1.5rem 1.4rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
     .crest {
-      font-size: 0.8rem;
-      letter-spacing: 0.24em;
+      font-size: 0.76rem;
+      letter-spacing: 0.2em;
       text-transform: uppercase;
       color: var(--gold);
     }
     h1 {
-      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-size: clamp(1.35rem, 3.6vw, 2.15rem);
       font-weight: 700;
-      letter-spacing: 0.03em;
+      line-height: 1.22;
+      letter-spacing: 0.015em;
     }
     .subtitle {
-      max-width: 38rem;
+      max-width: 39rem;
       line-height: 1.55;
       color: var(--muted);
-      font-size: 0.98rem;
+      font-size: 0.94rem;
+    }
+    .approx-note {
+      max-width: 39rem;
+      font-size: 0.84rem;
+      line-height: 1.48;
+      color: var(--gold-soft);
+    }
+    .status-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.65rem;
+      margin: 0.25rem 0;
     }
     .spinner {
-      width: 42px;
-      height: 42px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       border: 3px solid rgba(229, 198, 123, 0.2);
       border-top-color: var(--gold);
       animation: spin 0.9s linear infinite;
-      margin-top: 0.4rem;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     #status-line {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       color: var(--gold);
+    }
+    #enter-btn {
+      display: none;
+      padding: 0.72rem 1.5rem;
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      background: linear-gradient(180deg, rgba(188, 146, 66, 0.92), rgba(142, 106, 44, 0.95));
+      color: #120f0a;
+      font: 700 0.95rem/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      cursor: pointer;
+      letter-spacing: 0.02em;
+    }
+    #enter-btn.ready {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #enter-btn:hover {
+      filter: brightness(1.08);
     }
     #error-box {
       display: none;
-      max-width: 36rem;
-      padding: 1rem 1.25rem;
+      width: 100%;
+      max-width: 38rem;
+      padding: 0.9rem 1.1rem;
       border: 1px solid #d96b5b;
       border-radius: 8px;
-      background: rgba(90, 24, 20, 0.72);
+      background: rgba(90, 24, 20, 0.76);
       color: #ffd9d2;
-      font-size: 0.92rem;
-      line-height: 1.5;
+      font-size: 0.9rem;
+      line-height: 1.48;
+    }
+    .sources {
+      width: 100%;
+      margin-top: 0.2rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid var(--border);
+      text-align: left;
+    }
+    .sources h2 {
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 0.55rem;
+    }
+    .sources ul {
+      list-style: disc;
+      padding-left: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+      font-size: 0.83rem;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .sources a {
+      color: var(--gold);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .sources a:hover {
+      color: #fff0c2;
+    }
+    .footer-meta {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+      color: #949188;
+      padding-top: 0.35rem;
+    }
+    .footer-meta a {
+      color: var(--gold-soft);
+      text-decoration: underline;
     }
   </style>
 </head>
 <body>
   <div id="stage">
     <canvas id="szurpily-canvas" tabindex="0"></canvas>
+    <button id="about-btn" type="button" aria-label="Sources and project information">Sources</button>
   </div>
 
-  <div id="loading-overlay">
-    <div class="crest">Suwalski Park Krajobrazowy · Faza I (M. Engel)</div>
-    <h1>Szurpiły · 1270 AD</h1>
-    <p class="subtitle">
-      Rekonstrukcja 3D zespołu osadniczego i grodu Jaćwingów na Górze Zamkowej
-      w oparciu o dane LiDAR GUGiK 1 m oraz badania archeologiczne.
-    </p>
-    <div class="spinner" id="spinner"></div>
-    <div id="status-line">Pobieranie modułu WebAssembly i terenu LiDAR…</div>
-    <div id="error-box"></div>
+  <div id="loading-overlay" role="dialog" aria-modal="true" aria-labelledby="splash-title" tabindex="-1">
+    <div class="splash-card">
+      <div class="crest" id="splash-crest">Suwałki Landscape Park · Early Middle Ages (c. 1270 AD)</div>
+      <h1 id="splash-title">Educational Reconstruction of the Yotvingian Settlement in Szurpiły</h1>
+      <p class="subtitle" id="splash-subtitle">
+        Explore the fortified hillfort and lakeside settlement complex of the Yotvingians
+        (<em>Jaćwingowie</em>), an early medieval West Baltic tribe, at the height of its
+        development around 1270 AD.
+      </p>
+      <p class="approx-note" id="splash-approx">
+        Reconstructed from archaeological excavations, 1 m LiDAR terrain data, and medieval
+        chronicles listed below. Some timber superstructures and everyday details are minor
+        historically informed approximations where organic remains have not survived.
+      </p>
+
+      <div class="status-row">
+        <div class="spinner" id="spinner"></div>
+        <div id="status-line">Loading WebAssembly module and 1 m LiDAR terrain…</div>
+        <button id="enter-btn" type="button">Explore 3D Reconstruction</button>
+      </div>
+      <div id="error-box"></div>
+
+      <section class="sources" aria-labelledby="sources-heading">
+        <h2 id="sources-heading">Archaeological &amp; GIS Sources</h2>
+        <ul id="sources-list">
+          <li>
+            <strong>Marcin Engel</strong>, <em>Jaćwieskie ośrodki grodowe</em> (State Archaeological Museum in Warsaw &amp; University of Warsaw Faculty of Archaeology, 2020) —
+            <a href="https://wydawnictwopma.pl/serie/" target="_blank" rel="noopener noreferrer">PMA Catalogue</a> ·
+            <a href="https://github.com/hubertlepicki/szurpily/tree/main/references/images" target="_blank" rel="noopener noreferrer">Reference Plates</a>
+          </li>
+          <li>
+            <strong>Tomasz Żebrowski &amp; Cezary Sobczak</strong> — 3D archaeological visualizations of Castle Hill and the lower settlement (interpretive reconstructions) —
+            <a href="https://github.com/hubertlepicki/szurpily/tree/main/references/images" target="_blank" rel="noopener noreferrer">Plates in Repository</a>
+          </li>
+          <li>
+            <strong>Polish Geoportal (GUGiK)</strong> — modern 1 m LiDAR Digital Terrain Model (<code>NMT GRID1</code>, <code>EPSG:2180</code>) —
+            <a href="https://www.geoportal.gov.pl/" target="_blank" rel="noopener noreferrer">geoportal.gov.pl</a>
+          </li>
+          <li>
+            <strong>Historical Chronicles &amp; Research Synthesis</strong> — Galician–Volhynian Chronicle, Peter of Dusburg (<em>Chronicon terrae Prussiae</em>, 1326), and Mosiężysko (Site 8a) cremation ground studies —
+            <a href="https://github.com/hubertlepicki/szurpily/blob/main/references/szurpily-1270-research-and-architecture.md" target="_blank" rel="noopener noreferrer">Research Brief</a>
+          </li>
+        </ul>
+      </section>
+
+      <div class="footer-meta">
+        <span>MIT License · © 2026 Hubert Łępicki</span>
+        <a href="https://github.com/hubertlepicki/szurpily" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
   </div>
 
   <script type="module">
+    const stage = document.getElementById("stage");
     const overlay = document.getElementById("loading-overlay");
     const statusLine = document.getElementById("status-line");
     const spinner = document.getElementById("spinner");
     const errorBox = document.getElementById("error-box");
+    const enterBtn = document.getElementById("enter-btn");
+    const aboutBtn = document.getElementById("about-btn");
     const canvas = document.getElementById("szurpily-canvas");
+
+    let appLoaded = false;
+    stage.inert = true;
 
     canvas.addEventListener("pointerdown", () => canvas.focus());
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+    function dismissOverlay() {
+      overlay.classList.add("hidden");
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.inert = true;
+      stage.inert = false;
+      aboutBtn.classList.add("visible");
+      canvas.focus();
+    }
+
+    function reopenOverlay() {
+      overlay.classList.remove("hidden");
+      overlay.removeAttribute("aria-hidden");
+      overlay.inert = false;
+      stage.inert = true;
+      if (appLoaded) {
+        enterBtn.classList.add("ready");
+        enterBtn.focus();
+      } else {
+        overlay.focus();
+      }
+    }
+
+    enterBtn.addEventListener("click", dismissOverlay);
+    aboutBtn.addEventListener("click", reopenOverlay);
+
+    // Capture-phase keyboard access since Bevy canvas consumes Tab/default key events
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && !overlay.classList.contains("hidden") && appLoaded) {
+          e.preventDefault();
+          dismissOverlay();
+        } else if (e.key === "?" && overlay.classList.contains("hidden") && appLoaded) {
+          e.preventDefault();
+          reopenOverlay();
+        }
+      },
+      true
+    );
+
     function showError(msg) {
       spinner.style.display = "none";
-      statusLine.textContent = "Nie udało się uruchomić widoku 3D";
+      statusLine.textContent = "Unable to launch 3D view";
       errorBox.style.display = "block";
       errorBox.textContent = msg;
     }
@@ -140,12 +345,12 @@
     const probe = document.createElement("canvas");
     const gl = probe.getContext("webgl2");
     if (!gl) {
-      showError("Twoja przeglądarka nie obsługuje WebGL2, który jest wymagany do renderowania Szurpił 3D.");
+      showError("Your browser does not support WebGL2, which is required to render the Szurpiły 3D reconstruction.");
     } else {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       import("./szurpily_app.js")
         .then(async (mod) => {
-          statusLine.textContent = "Inicjalizacja świata 1270 r. (Góra Zamkowa, Targowisko, Podgrodzie)…";
+          statusLine.textContent = "Initializing 1270 AD world (Castle Hill, Market Square, Lower Settlement)…";
           try {
             await mod.default();
           } catch (err) {
@@ -155,16 +360,14 @@
               throw err;
             }
           }
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              overlay.classList.add("hidden");
-              canvas.focus();
-            });
-          });
+          appLoaded = true;
+          spinner.style.display = "none";
+          statusLine.textContent = "World ready — explore on foot or take flight";
+          enterBtn.classList.add("ready");
         })
         .catch((err) => {
           console.error("Szurpily WASM startup error:", err);
-          showError(`Błąd uruchamiania WebAssembly: ${err?.message || err}`);
+          showError(`WebAssembly startup error: ${err?.message || err}`);
         });
     }
   </script>

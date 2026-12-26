@@ -1,25 +1,37 @@
-# Szurpiły · 1270 AD (Rust + Bevy Vulkan)
+# Educational Reconstruction of the Yotvingian Settlement in Szurpiły (c. 1270 AD)
 
-An archaeologically grounded, explorable 3D reconstruction of the Yotvingian (*Jaćwingowie*) hillfort and settlement complex at **Szurpiły** (Suwałki Landscape Park, NE Poland) around **1270 AD** (Marcin Engel's **Phase I**), built in **Rust + Bevy 0.20 (Vulkan)**.
+**[Play Live in Browser (WebAssembly / WebGL2)](https://hubertlepicki.github.io/szurpily/)**
+
+An interactive, educational 3D reconstruction of the early medieval hillfort and settlement complex of the **Yotvingians (*Jaćwingowie*)** — a West Baltic tribe — at **Szurpiły** (Suwałki Landscape Park, northeastern Poland) around **1270 AD** (Marcin Engel's **Phase I**), built in **Rust + Bevy 0.20** (native Vulkan and WebAssembly/WebGL2).
+
+The topography, fortification layout, defensive canal, settlement zones, and material culture are grounded in published archaeological research, 1 m LiDAR terrain surveys, and medieval chronicles listed below. Where organic timber superstructures or everyday details have not survived archaeologically, minor historically informed approximations are used to form a coherent explorable reconstruction.
 
 *(The earlier Babylon.js browser prototype is archived under git tag `v1-babylon-demo`.)*
 
 ## Historical & GIS Grounding
 
-- **Real Topography:** Built directly from Polish Geoportal (GUGiK) 1 m LiDAR DTM (`EPSG:2180`, `NMT GRID1`) with a `1024 m × 1024 m` 1 m core seamlessly stitched to a `4096 m × 4096 m` 4 m outer Suwałki basin (`1 unit = 1 meter`, Lake Szurpiły `183.34 m` ASL = `Y = 0.0 m`).
+- **Modern Terrain Foundation:** Built directly from Polish Geoportal (GUGiK) 1 m LiDAR DTM (`EPSG:2180`, `NMT GRID1`) with a `1024 m × 1024 m` 1 m core seamlessly stitched to a `4096 m × 4096 m` 4 m outer Suwałki basin (`1 unit = 1 meter`, Lake Szurpiły `183.34 m` ASL = `Y = 0.0 m`).
 - **Reconstructed 1270 Complex (~400–500 permanent residents):**
-  - **Góra Zamkowa Hillfort:** Double box-timber (*skrzyniowe*) ramparts with stone-earth glacis and shingled fighting galleries, twin-towered Lower South Gate, Lower SE Gate, asymmetric NE Upper Bastion Gate (Engel p. 171), stone-paved interior defender's road, *majdan* garrison halls, central signal watchtower, and Yotvingian shield racks.
-  - **Przekop Canal & Oak Trestle Bridge:** Water-filled 1270 defensive channel connecting Lakes Kluczysko and Szurpiły, crossed by an arched oak trestle bridge.
-  - **Targowisko Market & Craft Quarter (Site 4 North):** 12 varied Baltic linen/reed market stalls, blacksmith's forge, potter's updraft kiln, artisan dwellings, drainage ditches (*rynsztoki*), timber boat jetty on Lake Kluczysko with carved oak dugout canoes (*dłubanki*), and curved eastern shore palisade.
-  - **Podgrodzie & Noble *Zagroda* (Site 4 South/West):** 22 organically rotated fenced homestead yards + 6 satellite farmsteads around the lakes with `7 m × 6 m` notched-log dwellings on sloped earthen-turf pads and low glacial fieldstone/corner boulder *podwalina* footings, post-built barns, elevated granaries, haystacks, firewood stacks, vegetable plots, and curved timber boardwalks; plus the palisaded Noble *Zagroda* (`11 m × 7 m` chief's hall).
-  - **Site 3b & Site 12:** 13 log dwellings and 8 outbuildings clustered around the natural glacial retention pond on Góra Zamkowa's east slope with a water-drawing deck and track to the Lower SE Gate; Site 12 eastern stone-earth rampart & gatehouse spanning between Lake Szurpiły and Lake Jegłówek.
-  - **Waterfront & Lakeside Fisheries:** Expanded Lake Kluczysko T-head boat landing, Lake Szurpiły East Fishing Pier below Podgrodzie, Lake Szurpiły North Fishing Pier below Site 3b, wooden A-frame net-drying racks (*kozły*) with woven hemp nets and stone sinkers, stone-ringed fish-smoking hearths, and moored/beached oak dugout canoes (*dłubanki*).
-  - **Living World (1270 AD NPCs, Wall Guards, Cavalry, Children, Fishermen, Beekeeper & Livestock):** 71 historically dressed NPCs running continuous daily routines across Targowisko (blacksmith Gintaras, potter Jurgis, Yotvingian/Mazovian/Ruthenian merchants, shoppers), Podgrodzie & Noble *Zagroda* (Elder Vykintas, Dobrawa, **beekeeper Žygimantas** tending 10 hollowed-log beehives, villagers), Góra Zamkowa & Site 12 (**14 elevated wall & watchtower guards** manning the lower/upper rampart fighting galleries, Site 12 rampart, and Majdan / Lake Jegłówek / Eastern Ridge watchtowers, plus gate and bridge sentries), **8 mounted Yotvingian warriors** riding rigged CC0 warhorses (including 4 patrolling outside the walls), **14 village children** playing tag and helping with chores, and **7 fishermen** (pier anglers, shore net-menders, and boatmen paddling dugouts on both lakes). Every NPC carries a dialogue-ready `DialogueReadyNpc` component (`id`, `display_name`, `role`, `faction`, `district`, `topic_id`, `interaction_radius_m`) prepared for future conversation UI. Pastures, yards, and lakes are populated by 42 animated 1270 livestock & wildlife actors (rigged CC0 horses and horned cattle/bulls, sculpted woolly sheep flocks, woodland swine, pecking chickens, and gliding lakeside waterbirds).
-  - **Wider Landscape:** 30 terrain-draped furrowed arable grain fields (barley, rye, oats & ploughed three-field fallow strips) with harvested stooks, Yotvingian log-hive apiaries, Mosiężysko cremation stone settings (Site 8a), Pustelnia peninsula & timber causeway pilings, Lake Jegłówek & eastern ridge watchtowers, and 5-species Baltic mixed forest (Scots pine, Norway spruce, oak, silver birch, black alder).
+  - **Castle Hill (*Góra Zamkowa*) Fortifications:** Double box-timber (*skrzyniowe*) ramparts with stone-earth glacis and shingled fighting galleries, twin-towered Lower South Gate, Lower SE Gate, asymmetric NE Upper Bastion Gate (Engel, pl. p. 171), stone-paved interior defender's road, upper citadel (*majdan*) garrison halls, central signal watchtower, and Yotvingian shield racks.
+  - **Defensive Canal (*Przekop*) & Reconstructed Oak Trestle Bridge:** Water-filled 13th-century defensive channel connecting Lakes Kluczysko and Szurpiły, spanned by a hypothetical/reconstructed arched oak trestle bridge leading to the Lower South Gate (Engel, pl. p. 170).
+  - **Market Square & Craft Quarter (Site 4 North, interpretive reconstruction):** 12 varied Baltic linen/reed market stalls, blacksmith's forge, potter's updraft kiln, artisan dwellings, drainage ditches, Lake Kluczysko timber boat jetty with carved oak dugout canoes (*dłubanki*), and curved eastern shore palisade (archaeological debate remains over Site 4's exact Phase I craft/trade intensity; Engel, p. 172).
+  - **Lower Settlement (*Podgrodzie*) & Nobleman's Estate (Site 4 South/West):** 22 organically rotated fenced homestead yards + 6 satellite farmsteads around the lakes with `7 m × 6 m` notched-log dwellings on sloped earthen-turf pads and low glacial fieldstone footings, post-built barns, elevated granaries, haystacks, firewood stacks, vegetable plots, and curved timber boardwalks; plus the palisaded Nobleman's Estate.
+  - **Eastern Pond Settlement (Site 3b) & Frontier Rampart (Site 12):** 13 log dwellings and 8 outbuildings clustered around the natural glacial kettle pond on Castle Hill's east slope, connected to the Lower SE Gate; linear stone-earth rampart & gatehouse spanning the isthmus between Lake Szurpiły and Lake Jegłówek.
+  - **Waterfront & Lakeside Fisheries:** Lake Kluczysko boat landing, Lake Szurpiły East & North fishing piers, wooden A-frame net-drying racks with woven hemp nets and stone sinkers, stone-ringed fish-smoking hearths, and moored/beached dugout canoes.
+  - **Living World (1270 AD NPCs & Livestock):** 71 historically dressed inhabitants (blacksmith Gintaras & helper Kęstis inside the smithy, potter, merchants, beekeeper tending hollowed-log hives, 14 wall/watchtower guards, 8 mounted Yotvingian warriors including outer patrols, 14 village children, and 7 fishermen) plus 42 animated livestock & wildlife actors (horses, cattle, sheep, swine, chickens, and waterbirds).
+  - **Wider Landscape:** 30 terrain-draped furrowed arable fields (barley, rye, oats & fallow strips), Mosiężysko cremation ground stone settings (Site 8a), Pustelnia wooded peninsula & timber causeway pilings, Lake Jegłówek & eastern ridge watchtowers, and 5-species Baltic mixed forest (Scots pine, Norway spruce, oak, silver birch, black alder).
+
+## Authoritative Sources & Research
+
+- [Project Historical Research & Architecture Brief](references/szurpily-1270-research-and-architecture.md) — synthesis of verified coordinates, hydrology, and 1270 AD material culture.
+- **Marcin Engel**, *Jaćwieskie ośrodki grodowe* (State Archaeological Museum in Warsaw / *Państwowe Muzeum Archeologiczne* & University of Warsaw Faculty of Archaeology, Warsaw 2020) — [Publisher catalogue (PMA)](https://wydawnictwopma.pl/serie/) and extracted reference plates: [p. 162](references/images/engel_p162-162.png), [p. 170](references/images/engel_p170-170.png), [p. 171](references/images/engel_p171-171.png), [p. 173](references/images/engel_p173-173.png).
+- **Tomasz Żebrowski & Cezary Sobczak** — 3D archaeological visualizations (interpretive reconstructions): [Castle Hill plan](references/images/03_plan_gory_zamkowej.png), [Lower settlement reconstruction](references/images/04_podgrodzie_rekonstrukcja.png), and [Szurpiły Izba Pamięci panorama](references/images/izba_pamieci_gora_zamkowa.jpg).
+- **Polish Geoportal (GUGiK)** — modern 1 m LiDAR Digital Terrain Model (`NMT GRID1`, `EPSG:2180`) via [geoportal.gov.pl](https://www.geoportal.gov.pl/) ([1024 m hillshade reference](references/gis/gora_zamkowa_hillshade_1024m.png)).
+- **Historical Chronicles & Recent Excavations** — Galician–Volhynian Chronicle (*Kronika halicko-wołyńska*), Peter of Dusburg (*Chronicon terrae Prussiae*, 1326), and recent archaeological work at the Mosiężysko cremation ground (Site 8a).
 
 ## Setup & Asset Fetching
 
-Committed GIS LiDAR binaries (`assets/gis/`) and AI-generated Baltic foliage cards / historical textures (`assets/generated/`) are included in the repository. CC0 photoscanned PBR textures and Poly Haven nature/craft glTF models are downloaded reproducibly via `assets/manifest.toml`:
+Committed GIS LiDAR binaries (`assets/gis/`) and AI-generated Baltic foliage cards / historical textures (`assets/generated/`) are included in the repository. CC0 photoscanned PBR textures and Poly Haven nature/craft glTF models are downloaded reproducibly via [assets/manifest.toml](assets/manifest.toml):
 
 ```bash
 # Optional: re-fetch Polish Geoportal 1 m LiDAR DTM core + 4 km outer horizon
@@ -35,24 +47,30 @@ python3 scripts/fetch_assets.py
 # Interactive Vulkan launch (optimized release build recommended)
 cargo run --release -p szurpily-app
 
-# Launch directly at a specific canonical viewpoint (e.g. targowisko-market, canal-bridge, waterfront-pier)
-cargo run --release -p szurpily-app -- --preset targowisko-market
+# Launch in English or at a specific canonical viewpoint (e.g. targowisko-market, canal-bridge)
+cargo run --release -p szurpily-app -- --lang en --preset targowisko-market
 ```
 
 | Input | Action |
 |---|---|
-| `W` `A` `S` `D` / Arrow keys | Move (defaults to **Ground Walk** on the Targowisko market road with solid building/stall/fence/rampart collisions and automatic water floating on lakes/canal) |
-| `Space` | Jump (in Ground Walk / Floating on Water) or Ascend (in Free-Fly) |
+| `W` `S` / `↑` `↓` | Move forward / backward (defaults to **Ground Walk** on the market road with solid building/stall/fence/rampart collisions and automatic water floating) |
+| `A` `D` | Strafe left / right (FPS movement) |
+| `←` `→` | Turn camera left / right |
+| `Space` | Jump (Ground Walk / Water) or Ascend (Free-Fly) |
 | `Shift` | Sprint |
-| Left/Right mouse drag | Look around |
+| Left/Right mouse drag / Touch drag | Look around |
+| On-screen D-pad & `Jump` / `Fly` buttons | Mobile/tablet touch steering & actions |
 | `F` | Toggle **Ground Walk** / **Free-Fly** |
 | `E` / `Ctrl` / `Q` | Ascend / descend (in Free-Fly mode) |
+| `M` | Collapse / expand top-right historical minimap |
+| `I` | Collapse / expand source-verified historical area description |
+| `L` (or HUD `PL \| EN` button) | Switch interface language between Polish and English |
 | `1`–`9`, `0` | Jump to the 10 canonical historical viewpoints |
-| `H` | Toggle minimal district/FPS/controls HUD overlay |
+| `H` | Toggle full HUD overlay |
 
 ## WebAssembly (WASM) & GitHub Pages
 
-The repository builds a browser-playable WebAssembly + WebGL2 static site deployed automatically to GitHub Pages via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`:
+The live browser build is published automatically to **[https://hubertlepicki.github.io/szurpily/](https://hubertlepicki.github.io/szurpily/)** via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on pushes to `main`:
 
 ```bash
 # Local WASM build (requires rustup target `wasm32-unknown-unknown` and matching `wasm-bindgen-cli`)
@@ -81,12 +99,11 @@ cargo test --workspace
 cargo build --release
 
 # Capture all 10 canonical 1280x720 headless Vulkan screenshots
-cargo run -p szurpily-app -- --capture-all --out-dir qa_output/final
+cargo run --release -p szurpily-app -- --capture-all --out-dir qa_output/final
 ```
 
-## Authoritative Sources
+## License
 
-- `references/szurpily-1270-research-and-architecture.md`
-- **Marcin Engel**, *Jaćwieskie ośrodki grodowe w IX–XIII wieku* (`references/images/engel_p*.png`)
-- **Tomasz Żebrowski & Cezary Sobczak** 3D archaeological visualizations (`references/images/03_plan_gory_zamkowej.png`, `04_podgrodzie_rekonstrukcja.png`, `izba_pamieci_gora_zamkowa.jpg`)
-- **Polish Geoportal (GUGiK)** 1 m LiDAR DTM (`NMT GRID1`, `EPSG:2180`)
+Code in this repository is licensed under the [MIT License](LICENSE) — Copyright © 2026 Hubert Łępicki.
+
+Third-party textures and nature/prop models fetched via [assets/manifest.toml](assets/manifest.toml) are CC0 (ambientCG / Poly Haven), and elevation data is derived from open Polish Geoportal (GUGiK) LiDAR datasets.
