@@ -61,7 +61,10 @@ use crate::{
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
 };
 #[cfg(target_arch = "wasm32")]
-use crate::{camera::spawn_web_camera_components, hud::sync_web_dom_language};
+use crate::{
+    camera::spawn_web_camera_components, hud::sync_web_dom_language,
+    scene::follow_camera_sky_dome_system,
+};
 use crate::{
     animals::{
         animate_animals_system, drive_gltf_animal_animations_system, spawn_medieval_animals,
@@ -227,6 +230,7 @@ fn run_web_app() -> Result<(), String> {
                 update_virtual_controls_system,
                 sync_pointer_lock,
                 explorer_camera_control,
+                follow_camera_sky_dome_system,
                 update_minimap_system,
                 update_pointer_crosshair,
                 update_explorer_hud,

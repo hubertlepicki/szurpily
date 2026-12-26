@@ -20,8 +20,9 @@ use szurpily_domain::{
 use crate::{
     camera::ExplorerCamera,
     hud::{
-        ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudCollapseMemory, HudOverlayRoot, HudTextSlot,
-        MinimapDisplayPx, PANEL_BG, TouchControlAction, VirtualControlsState,
+        ActiveLanguage, BTN_BORDER, BTN_IDLE_BG, HudCollapseMemory, HudOverlayRoot,
+        HudPointerBlocker, HudTextSlot, MinimapDisplayPx, PANEL_BG, TouchControlAction,
+        VirtualControlsState,
     },
     terrain_builder::TerrainResource,
 };
@@ -146,16 +147,19 @@ pub fn spawn_minimap_panel(
     let strings = ui_strings(lang);
     let start_collapsed = layout.minimap_starts_collapsed;
     let side = layout.minimap_side_px;
+    let pad = if layout.compact { 6.0 } else { 8.0 };
+    let row_gap = if layout.compact { 4.0 } else { 6.0 };
     root.spawn((
         Name::new("Historical Minimap Panel"),
+        HudPointerBlocker,
         MinimapLayoutSlot::Panel,
         Node {
             position_type: PositionType::Absolute,
             right: Val::Px(layout.margin),
             top: Val::Px(layout.margin),
-            padding: UiRect::all(Val::Px(8.0)),
+            padding: UiRect::all(Val::Px(pad)),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
+            row_gap: Val::Px(row_gap),
             border: UiRect::all(Val::Px(1.5)),
             border_radius: BorderRadius::all(Val::Px(8.0)),
             ..default()

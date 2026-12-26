@@ -49,12 +49,26 @@
     #stage-tools {
       position: absolute;
       right: max(16px, env(safe-area-inset-right));
-      bottom: calc(max(16px, env(safe-area-inset-bottom)) + 148px);
+      bottom: calc(max(16px, env(safe-area-inset-bottom)) + 158px);
       z-index: 12;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
       gap: 8px;
+    }
+    @media (max-height: 540px) {
+      #stage-tools {
+        right: calc(max(8px, env(safe-area-inset-right)) + 78px);
+        bottom: max(8px, env(safe-area-inset-bottom));
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+      }
+      #about-btn,
+      #fullscreen-btn {
+        padding: 5px 8px;
+        font-size: 11px;
+      }
     }
     #about-btn,
     #fullscreen-btn,
@@ -539,6 +553,7 @@
     }
 
     document.documentElement.removeAttribute("data-ready");
+    document.documentElement.setAttribute("data-modal-open", "1");
     renderCopy(currentLang);
     playLayer.inert = true;
 
@@ -554,32 +569,42 @@
       splashFullscreenBtn.textContent = active ? c.exitFullscreen : c.exploreFullscreen;
       fullscreenBtn.setAttribute("aria-label", fullscreenBtn.textContent);
       splashFullscreenBtn.setAttribute("aria-label", splashFullscreenBtn.textContent);
-      canvas.focus();
+      if (overlay.classList.contains("hidden")) {
+        canvas.focus();
+      }
     }
 
     function requestLandscapeFullscreen() {
-      if (typeof stage.requestFullscreen === "function") {
-        stage.requestFullscreen();
-      } else if (typeof stage.webkitRequestFullscreen === "function") {
-        stage.webkitRequestFullscreen();
+      const req =
+        typeof stage.requestFullscreen === "function"
+          ? stage.requestFullscreen()
+          : typeof stage.webkitRequestFullscreen === "function"
+            ? stage.webkitRequestFullscreen()
+            : null;
+      Promise.resolve(req)
+        .then(() => {
+          if (window.matchMedia("(pointer: coarse)").matches) {
+            return Promise.resolve(screen.orientation?.lock?.("landscape")).catch(() => {});
+          }
+        })
+        .catch(() => {});
+      if (overlay.classList.contains("hidden")) {
+        canvas.focus();
       }
-      if (window.matchMedia("(pointer: coarse)").matches) {
-        try {
-          screen.orientation?.lock?.("landscape").catch(() => {});
-        } catch (_) {
-          /* iOS Safari and other browsers without orientation lock */
-        }
-      }
-      canvas.focus();
     }
 
     function exitStageFullscreen() {
-      if (typeof document.exitFullscreen === "function" && stageIsFullscreen()) {
-        document.exitFullscreen();
-      } else if (typeof document.webkitExitFullscreen === "function" && stageIsFullscreen()) {
-        document.webkitExitFullscreen();
+      if (!stageIsFullscreen()) return;
+      const req =
+        typeof document.exitFullscreen === "function"
+          ? document.exitFullscreen()
+          : typeof document.webkitExitFullscreen === "function"
+            ? document.webkitExitFullscreen()
+            : null;
+      Promise.resolve(req).catch(() => {});
+      if (overlay.classList.contains("hidden")) {
+        canvas.focus();
       }
-      canvas.focus();
     }
 
     function toggleStageFullscreen() {
@@ -638,6 +663,7 @@
       overlay.setAttribute("aria-hidden", "true");
       overlay.inert = true;
       playLayer.inert = false;
+      document.documentElement.removeAttribute("data-modal-open");
       aboutBtn.classList.add("visible");
       canvas.focus();
     }
@@ -651,6 +677,7 @@
 
     function reopenOverlay() {
       exitPointerLock();
+      document.documentElement.setAttribute("data-modal-open", "1");
       overlay.classList.remove("hidden");
       overlay.removeAttribute("aria-hidden");
       overlay.inert = false;
@@ -665,8 +692,11 @@
 
     enterBtn.addEventListener("click", dismissOverlay);
     splashFullscreenBtn.addEventListener("click", () => {
-      requestLandscapeFullscreen();
-      dismissOverlay();
+      const wasFullscreen = stageIsFullscreen();
+      toggleStageFullscreen();
+      if (!wasFullscreen) {
+        dismissOverlay();
+      }
     });
     fullscreenBtn.addEventListener("click", toggleStageFullscreen);
     aboutBtn.addEventListener("click", reopenOverlay);

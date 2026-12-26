@@ -42,6 +42,10 @@ const LORE_ACCENT: Color = Color::srgba(0.90, 0.74, 0.38, 0.88);
 #[derive(Component)]
 pub struct HudOverlayRoot;
 
+/// Non-button HUD card/panel that blocks viewport clicks from engaging pointer lock or drag-look.
+#[derive(Component)]
+pub struct HudPointerBlocker;
+
 #[derive(Component)]
 pub(crate) struct PointerCrosshair;
 
@@ -181,7 +185,7 @@ impl TouchControlAction {
 }
 
 /// Aggregated state of on-screen touch/click HUD buttons for the current frame.
-#[derive(Resource, Default, Debug)]
+#[derive(Resource, Default, Debug, Clone, PartialEq, Eq)]
 pub struct VirtualControlsState {
     pub forward: bool,
     pub backward: bool,
@@ -197,6 +201,7 @@ pub struct VirtualControlsState {
     pub toggle_map_just_pressed: bool,
     /// Latched true when the pointer is captured by a HUD control (blocks canvas look).
     pub mouse_captured_by_ui: bool,
+    panel_mouse_captured: bool,
     ownership: TouchOwnership,
     /// Up to 4 active touch IDs that originated on HUD buttons (persisted until released).
     pub ui_touch_ids: [Option<u64>; 4],
@@ -228,6 +233,7 @@ impl VirtualControlsState {
         for slot in &mut self.ui_touch_ids {
             if let Some(id) = *slot
                 && touches.get_pressed(id).is_none()
+                && !touches.iter_just_pressed().any(|t| t.id() == id)
             {
                 *slot = None;
             }
@@ -300,6 +306,7 @@ pub fn setup_explorer_hud(
                 // 1a. Compact title + PL/EN switch + current zone + telemetry + controls legend
                 col.spawn((
                     Name::new("Explorer HUD Info Card"),
+                    HudPointerBlocker,
                     Node {
                         width: Val::Percent(100.0),
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
@@ -394,6 +401,7 @@ pub fn setup_explorer_hud(
                 // 1b. Prominent Source-Verified Historical Area Description Card (collapsible via I)
                 col.spawn((
                     Name::new("Historical Area Description Card"),
+                    HudPointerBlocker,
                     Node {
                         width: Val::Percent(100.0),
                         padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
@@ -746,21 +754,48 @@ fn spawn_label_button(parent: &mut ChildSpawnerCommands, font: Handle<Font>, spe
         });
 }
 
-fn hit_button(
-    buttons: &Query<(
-        &TouchControlAction,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &mut BackgroundColor,
-    )>,
-    point: Vec2,
-) -> Option<TouchBinding> {
+type HudButtonQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static TouchControlAction,
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        &'static mut BackgroundColor,
+    ),
+    Without<HudPointerBlocker>,
+>;
+
+type HudBlockerQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static ComputedNode, &'static UiGlobalTransform),
+    (With<HudPointerBlocker>, Without<TouchControlAction>),
+>;
+
+#[derive(SystemParam)]
+pub struct VirtualControlQueries<'w, 's> {
+    root_vis: Query<'w, 's, &'static Visibility, With<HudOverlayRoot>>,
+    buttons: HudButtonQuery<'w, 's>,
+    blockers: HudBlockerQuery<'w, 's>,
+}
+
+fn hit_button(buttons: &HudButtonQuery, point: Vec2) -> Option<TouchBinding> {
     for (action, computed, ui_tf, _) in buttons {
         if !computed.is_empty() && computed.contains_point(*ui_tf, point) {
             return Some(action.binding());
         }
     }
     None
+}
+
+fn hit_blocker(blockers: &HudBlockerQuery, point: Vec2) -> bool {
+    for (computed, ui_tf) in blockers {
+        if !computed.is_empty() && computed.contains_point(*ui_tf, point) {
+            return true;
+        }
+    }
+    false
 }
 
 fn set_val(slot: &mut Val, next: Val) {
@@ -775,48 +810,48 @@ fn set_display(node: &mut Node, display: Display) {
     }
 }
 
-/// Polls mouse pointer and multi-touch `Touches` against HUD buttons.
-/// D-pad directions slide as one group. Jump, Descend, and toggles stay on the button that caught the finger.
+/// Polls mouse pointer and multi-touch `Touches` against HUD buttons and panels.
+/// Processes presses/slides before activation readout and releases/prunes afterwards so single-frame
+/// taps fire once without sticking, consecutive taps never lose a rising edge, fast HUD clicks never
+/// leak into viewport pointer lock, and idle frames do not trigger Bevy change detection.
 pub fn update_virtual_controls_system(
     viewport: ViewportForce,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
     mut state: ResMut<VirtualControlsState>,
-    root_vis: Query<&Visibility, With<HudOverlayRoot>>,
     look: Option<Res<PointerLookFrame>>,
-    mut buttons: Query<(
-        &TouchControlAction,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &mut BackgroundColor,
-    )>,
+    mut ui: VirtualControlQueries,
 ) {
-    state.forward = false;
-    state.backward = false;
-    state.strafe_left = false;
-    state.strafe_right = false;
-    state.jump_held = false;
-    state.ascend_held = false;
-    state.descend_held = false;
+    let mut next = state.clone();
+    next.forward = false;
+    next.backward = false;
+    next.strafe_left = false;
+    next.strafe_right = false;
+    next.jump_held = false;
+    next.ascend_held = false;
+    next.descend_held = false;
 
-    let hud_hidden = root_vis
+    let hud_hidden = ui
+        .root_vis
         .single()
         .map(|v| *v == Visibility::Hidden)
         .unwrap_or(false);
     if hud_hidden || !viewport.focused() {
-        state.mouse_captured_by_ui = false;
-        state.ownership.clear();
-        state.ui_touch_ids = [None; 4];
-        state.jump_just_pressed = false;
-        state.toggle_fly_just_pressed = false;
-        state.toggle_lang_just_pressed = false;
-        state.toggle_info_just_pressed = false;
-        state.toggle_map_just_pressed = false;
-        state.prev_jump_held = false;
-        state.prev_fly_held = false;
-        state.prev_lang_held = false;
-        state.prev_info_held = false;
-        state.prev_map_held = false;
+        next.mouse_captured_by_ui = false;
+        next.panel_mouse_captured = false;
+        next.ownership.clear();
+        next.ui_touch_ids = [None; 4];
+        next.jump_just_pressed = false;
+        next.toggle_fly_just_pressed = false;
+        next.toggle_lang_just_pressed = false;
+        next.toggle_info_just_pressed = false;
+        next.toggle_map_just_pressed = false;
+        next.prev_jump_held = false;
+        next.prev_fly_held = false;
+        next.prev_lang_held = false;
+        next.prev_info_held = false;
+        next.prev_map_held = false;
+        state.set_if_neq(next);
         return;
     }
 
@@ -825,49 +860,43 @@ pub fn update_virtual_controls_system(
     let mouse_down = !pointer_captured && mouse_buttons.pressed(MouseButton::Left);
     let mouse_just_pressed = !pointer_captured && mouse_buttons.just_pressed(MouseButton::Left);
     if pointer_captured {
-        state.ownership.release(POINTER_MOUSE_ID);
-        state.mouse_captured_by_ui = false;
+        next.ownership.release(POINTER_MOUSE_ID);
+        next.panel_mouse_captured = false;
+        next.mouse_captured_by_ui = false;
     }
 
-    for touch in touches.iter_just_released() {
-        state.ownership.release(touch.id());
-    }
-    for touch in touches.iter_just_canceled() {
-        state.ownership.release(touch.id());
-    }
-
-    if mouse_just_pressed
-        && let Some(cursor) = cursor_phys
-        && let Some(binding) = hit_button(&buttons, cursor)
-    {
-        state.ownership.press(POINTER_MOUSE_ID, binding);
-    }
-    if mouse_down {
-        if state.ownership.contains(POINTER_MOUSE_ID) {
-            let under = cursor_phys.and_then(|cursor| hit_button(&buttons, cursor));
-            state.ownership.slide(POINTER_MOUSE_ID, under);
+    // 1. Register presses & active slides BEFORE evaluating button activations or pointer-lock capture.
+    if mouse_just_pressed && let Some(cursor) = cursor_phys {
+        if let Some(binding) = hit_button(&ui.buttons, cursor) {
+            next.ownership.press(POINTER_MOUSE_ID, binding);
+            next.panel_mouse_captured = false;
+        } else if hit_blocker(&ui.blockers, cursor) {
+            next.panel_mouse_captured = true;
         }
-    } else {
-        state.ownership.release(POINTER_MOUSE_ID);
+    }
+    if mouse_down && next.ownership.contains(POINTER_MOUSE_ID) {
+        let under = cursor_phys.and_then(|cursor| hit_button(&ui.buttons, cursor));
+        next.ownership.slide(POINTER_MOUSE_ID, under);
     }
 
     for touch in touches.iter_just_pressed() {
         let point = touch.position() * scale_factor;
-        if let Some(binding) = hit_button(&buttons, point) {
-            state.ownership.press(touch.id(), binding);
-            state.record_ui_touch(touch.id());
+        if let Some(binding) = hit_button(&ui.buttons, point) {
+            next.ownership.press(touch.id(), binding);
+            next.record_ui_touch(touch.id());
+        } else if hit_blocker(&ui.blockers, point) {
+            next.record_ui_touch(touch.id());
         }
     }
     for touch in touches.iter() {
-        if state.ownership.contains(touch.id()) {
+        if next.ownership.contains(touch.id()) {
             let point = touch.position() * scale_factor;
-            state
-                .ownership
-                .slide(touch.id(), hit_button(&buttons, point));
+            next.ownership
+                .slide(touch.id(), hit_button(&ui.buttons, point));
         }
     }
-    state.prune_released_touches(&touches);
 
+    // 2. Evaluate button activations, hover styling, and UI pointer capture for this frame.
     let mut forward = false;
     let mut backward = false;
     let mut strafe_left = false;
@@ -880,13 +909,13 @@ pub fn update_virtual_controls_system(
     let mut info_held = false;
     let mut map_held = false;
 
-    for (&action, computed, ui_tf, mut bg) in &mut buttons {
+    for (&action, computed, ui_tf, mut bg) in &mut ui.buttons {
         let valid = !computed.is_empty();
         let cursor_over =
             valid && cursor_phys.is_some_and(|cursor| computed.contains_point(*ui_tf, cursor));
         let binding = action.binding();
         let mut pressed = false;
-        state.ownership.for_each_held(|held| {
+        next.ownership.for_each_held(|held| {
             if held == binding {
                 pressed = true;
             }
@@ -908,7 +937,7 @@ pub fn update_virtual_controls_system(
         }
         let desired_bg = if pressed {
             BackgroundColor(BTN_PRESSED_BG)
-        } else if cursor_over && !mouse_down {
+        } else if !pointer_captured && cursor_over && !mouse_down {
             BackgroundColor(BTN_HOVER_BG)
         } else {
             BackgroundColor(BTN_IDLE_BG)
@@ -916,24 +945,57 @@ pub fn update_virtual_controls_system(
         bg.set_if_neq(desired_bg);
     }
 
-    state.forward = forward;
-    state.backward = backward;
-    state.strafe_left = strafe_left;
-    state.strafe_right = strafe_right;
-    state.jump_held = jump_held;
-    state.ascend_held = ascend_held;
-    state.descend_held = descend_held;
-    state.mouse_captured_by_ui = state.ownership.contains(POINTER_MOUSE_ID);
-    state.jump_just_pressed = rising_edge(state.prev_jump_held, jump_held);
-    state.toggle_fly_just_pressed = rising_edge(state.prev_fly_held, fly_held);
-    state.toggle_lang_just_pressed = rising_edge(state.prev_lang_held, lang_held);
-    state.toggle_info_just_pressed = rising_edge(state.prev_info_held, info_held);
-    state.toggle_map_just_pressed = rising_edge(state.prev_map_held, map_held);
-    state.prev_jump_held = jump_held;
-    state.prev_fly_held = fly_held;
-    state.prev_lang_held = lang_held;
-    state.prev_info_held = info_held;
-    state.prev_map_held = map_held;
+    next.forward = forward;
+    next.backward = backward;
+    next.strafe_left = strafe_left;
+    next.strafe_right = strafe_right;
+    next.jump_held = jump_held;
+    next.ascend_held = ascend_held;
+    next.descend_held = descend_held;
+    next.mouse_captured_by_ui =
+        next.ownership.contains(POINTER_MOUSE_ID) || next.panel_mouse_captured;
+    next.jump_just_pressed = rising_edge(next.prev_jump_held, jump_held);
+    next.toggle_fly_just_pressed = rising_edge(next.prev_fly_held, fly_held);
+    next.toggle_lang_just_pressed = rising_edge(next.prev_lang_held, lang_held);
+    next.toggle_info_just_pressed = rising_edge(next.prev_info_held, info_held);
+    next.toggle_map_just_pressed = rising_edge(next.prev_map_held, map_held);
+
+    // 3. Release ended mouse/touch interactions and prune stale non-mouse touch entries AFTER readout.
+    if !mouse_down {
+        next.ownership.release(POINTER_MOUSE_ID);
+        next.panel_mouse_captured = false;
+    }
+    for touch in touches.iter_just_released() {
+        next.ownership.release(touch.id());
+    }
+    for touch in touches.iter_just_canceled() {
+        next.ownership.release(touch.id());
+    }
+    next.ownership
+        .retain_ids(|id| id == POINTER_MOUSE_ID || touches.get_pressed(id).is_some());
+    next.prune_released_touches(&touches);
+
+    // Record post-release held state so consecutive single-frame fast taps both trigger rising edges.
+    let mut still_jump = false;
+    let mut still_fly = false;
+    let mut still_lang = false;
+    let mut still_info = false;
+    let mut still_map = false;
+    next.ownership.for_each_held(|held| match held {
+        TouchBinding::Jump => still_jump = true,
+        TouchBinding::ToggleFly => still_fly = true,
+        TouchBinding::ToggleLanguage => still_lang = true,
+        TouchBinding::ToggleAreaInfo => still_info = true,
+        TouchBinding::ToggleMinimap => still_map = true,
+        _ => {}
+    });
+    next.prev_jump_held = still_jump;
+    next.prev_fly_held = still_fly;
+    next.prev_lang_held = still_lang;
+    next.prev_info_held = still_info;
+    next.prev_map_held = still_map;
+
+    state.set_if_neq(next);
 }
 
 #[derive(SystemParam)]
@@ -1310,8 +1372,15 @@ pub fn sync_hud_layout_system(
     for (slot, mut node) in &mut ui.map {
         match *slot {
             MinimapLayoutSlot::Panel => {
+                let pad = if layout.compact { 6.0 } else { 8.0 };
+                let gap = if layout.compact { 4.0 } else { 6.0 };
                 set_val(&mut node.right, Val::Px(layout.margin));
                 set_val(&mut node.top, Val::Px(layout.margin));
+                let next_pad = UiRect::all(Val::Px(pad));
+                if node.padding != next_pad {
+                    node.padding = next_pad;
+                }
+                set_val(&mut node.row_gap, Val::Px(gap));
             }
             MinimapLayoutSlot::Header => {
                 let header_w = if layout.compact {
@@ -1333,5 +1402,190 @@ pub fn sync_hud_layout_system(
 
     if refresh_collapse {
         memory.saw_compact = Some(layout.compact);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{
+        input::touch::{TouchInput, TouchPhase, touch_screen_input_system},
+        math::Affine2,
+    };
+
+    fn make_computed_node(size: Vec2) -> ComputedNode {
+        ComputedNode {
+            size,
+            ..Default::default()
+        }
+    }
+
+    fn setup_hud_interaction_world() -> (World, Schedule, Entity) {
+        let mut world = World::new();
+        world.insert_resource(ButtonInput::<MouseButton>::default());
+        world.insert_resource(Messages::<TouchInput>::default());
+        world.insert_resource(Touches::default());
+        world.insert_resource(VirtualControlsState::default());
+        world.insert_resource(PointerLookFrame::default());
+
+        let mut window = Window {
+            focused: true,
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(50.0, 50.0)));
+        world.spawn((window, PrimaryWindow));
+        world.spawn((HudOverlayRoot, Visibility::Visible));
+
+        // Button centered at (50, 50) covering [25..75, 25..75]
+        let btn = world
+            .spawn((
+                TouchControlAction::ToggleFly,
+                make_computed_node(Vec2::new(50.0, 50.0)),
+                UiGlobalTransform::from(Affine2::from_translation(Vec2::new(50.0, 50.0))),
+                BackgroundColor(BTN_IDLE_BG),
+            ))
+            .id();
+
+        // Non-button HUD panel centered at (200, 50) covering [150..250, 25..75]
+        world.spawn((
+            HudPointerBlocker,
+            make_computed_node(Vec2::new(100.0, 50.0)),
+            UiGlobalTransform::from(Affine2::from_translation(Vec2::new(200.0, 50.0))),
+        ));
+
+        let mut schedule = Schedule::default();
+        schedule.add_systems((touch_screen_input_system, update_virtual_controls_system).chain());
+        (world, schedule, btn)
+    }
+
+    #[test]
+    fn fast_touch_tap_fires_once_and_does_not_stick_next_frame() {
+        let (mut world, mut schedule, _) = setup_hud_interaction_world();
+        {
+            let mut events = world.resource_mut::<Messages<TouchInput>>();
+            events.write(TouchInput {
+                phase: TouchPhase::Started,
+                position: Vec2::new(50.0, 50.0),
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 7,
+            });
+            events.write(TouchInput {
+                phase: TouchPhase::Ended,
+                position: Vec2::new(50.0, 50.0),
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 7,
+            });
+        }
+        schedule.run(&mut world);
+        {
+            let state = world.resource::<VirtualControlsState>();
+            assert!(
+                state.toggle_fly_just_pressed,
+                "single-frame touch tap must register rising edge"
+            );
+            assert!(
+                !state.ownership.contains(7),
+                "ended touch must be released and pruned after activation readout"
+            );
+        }
+
+        // Next frame: a second consecutive single-frame fast touch tap must ALSO fire rising edge.
+        world.resource_mut::<Messages<TouchInput>>().update();
+        {
+            let mut events = world.resource_mut::<Messages<TouchInput>>();
+            events.write(TouchInput {
+                phase: TouchPhase::Started,
+                position: Vec2::new(50.0, 50.0),
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 8,
+            });
+            events.write(TouchInput {
+                phase: TouchPhase::Ended,
+                position: Vec2::new(50.0, 50.0),
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 8,
+            });
+        }
+        schedule.run(&mut world);
+        assert!(
+            world
+                .resource::<VirtualControlsState>()
+                .toggle_fly_just_pressed,
+            "consecutive single-frame fast touch tap must not be suppressed by previous frame"
+        );
+
+        // Idle frame after taps must reset toggle and subsequent idle frame must not trigger change detection.
+        world.resource_mut::<Messages<TouchInput>>().update();
+        schedule.run(&mut world);
+        assert!(!world.resource::<VirtualControlsState>().toggle_fly_just_pressed);
+        assert!(world.resource::<VirtualControlsState>().ownership.is_empty());
+
+        world.clear_trackers();
+        schedule.run(&mut world);
+        assert!(
+            !world.is_resource_changed::<VirtualControlsState>(),
+            "idle HUD frame must not mark VirtualControlsState changed"
+        );
+    }
+
+    #[test]
+    fn fast_mouse_click_on_button_and_panel_blocks_pointer_lock_and_captured_hides_hover() {
+        let (mut world, mut schedule, btn) = setup_hud_interaction_world();
+
+        // Single-frame fast click on HUD button: press + release before system runs.
+        {
+            let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+            mouse.press(MouseButton::Left);
+            mouse.release(MouseButton::Left);
+        }
+        schedule.run(&mut world);
+        {
+            let state = world.resource::<VirtualControlsState>();
+            assert!(
+                state.toggle_fly_just_pressed,
+                "single-frame mouse click on button must fire activation"
+            );
+            assert!(
+                state.mouse_captured_by_ui,
+                "fast HUD button click must report mouse_captured_by_ui=true this frame"
+            );
+            assert!(
+                !state.ownership.contains(POINTER_MOUSE_ID),
+                "released fast mouse click must clear ownership after readout"
+            );
+        }
+
+        // Next frame idle: mouse_captured_by_ui resets to false and hover applies when unlocked.
+        world.resource_mut::<ButtonInput<MouseButton>>().clear();
+        schedule.run(&mut world);
+        assert!(!world.resource::<VirtualControlsState>().mouse_captured_by_ui);
+        assert_eq!(world.get::<BackgroundColor>(btn).unwrap().0, BTN_HOVER_BG);
+
+        // When pointer lock is captured, BTN_HOVER_BG must be suppressed even if cursor sits over button.
+        world.resource_mut::<PointerLookFrame>().captured = true;
+        schedule.run(&mut world);
+        assert_eq!(world.get::<BackgroundColor>(btn).unwrap().0, BTN_IDLE_BG);
+
+        // Unlocked fast click on a non-button HudPointerBlocker panel must also set mouse_captured_by_ui.
+        world.resource_mut::<PointerLookFrame>().captured = false;
+        world
+            .query_filtered::<&mut Window, With<PrimaryWindow>>()
+            .single_mut(&mut world)
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(200.0, 50.0)));
+        {
+            let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+            mouse.press(MouseButton::Left);
+            mouse.release(MouseButton::Left);
+        }
+        schedule.run(&mut world);
+        assert!(
+            world.resource::<VirtualControlsState>().mouse_captured_by_ui,
+            "clicking a non-button HUD panel must block viewport pointer lock"
+        );
     }
 }

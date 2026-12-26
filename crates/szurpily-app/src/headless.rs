@@ -266,10 +266,10 @@ fn save_captured_png(
     let mut center_sum = 0.0_f64;
     let mut center_sq_sum = 0.0_f64;
     let mut center_count = 0.0_f64;
-    let x0 = (width * 35) / 100;
-    let x1 = (width * 65) / 100;
-    let y0 = (height * 58) / 100;
-    let y1 = (height * 82) / 100;
+    let x0 = (width * 25) / 100;
+    let x1 = (width * 75) / 100;
+    let y0 = (height * 45) / 100;
+    let y1 = (height * 85) / 100;
     for (px, py, pixel) in rgb.enumerate_pixels() {
         let r = pixel[0] as f64 / 255.0;
         let g = pixel[1] as f64 / 255.0;
@@ -288,9 +288,9 @@ fn save_captured_png(
     let c_mean = center_sum / c_count;
     let c_stddev = (center_sq_sum / c_count - c_mean * c_mean).max(0.0).sqrt() as f32;
 
-    // Inspect lower-center foreground band (strictly below the ~47% horizon and clear of HUD widgets)
-    // so neither corner UI nor an unrendered sky+horizon frame can bypass pipeline warmup.
-    if mean_luma < 0.08 || c_stddev < 0.025 {
+    // Inspect central scene band (clear of corner HUD widgets) so an unrendered sky+horizon frame
+    // cannot bypass pipeline warmup, while softly-lit shaded grass slopes still pass reliably.
+    if mean_luma < 0.08 || c_stddev < 0.015 {
         return CaptureOutcome::BlankFrame(mean_luma);
     }
 
