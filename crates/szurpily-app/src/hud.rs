@@ -713,6 +713,20 @@ pub struct HudPanels<'w, 's> {
     map_body: Query<'w, 's, &'static Node, (With<MinimapBody>, Without<AreaLoreBodyNode>)>,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn sync_web_dom_language(lang: Language) {
+    if let Some(win) = web_sys::window()
+        && let Some(doc) = win.document()
+    {
+        doc.set_title(ui_strings(lang).page_title);
+        if let Some(root) = doc.document_element() {
+            let code = lang.html_lang();
+            let _ = root.set_attribute("lang", code);
+            let _ = root.set_attribute("data-lang", code);
+        }
+    }
+}
+
 pub fn update_explorer_hud(
     mut params: HudUpdateParams,
     cameras: Query<(&Transform, &ExplorerCamera)>,
@@ -740,6 +754,8 @@ pub fn update_explorer_hud(
                 win.title.push_str(desired);
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        sync_web_dom_language(params.lang.0);
     }
 
     if hud_hidden {

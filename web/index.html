@@ -231,55 +231,153 @@
     <div class="splash-card">
       <div class="crest" id="splash-crest">Suwałki Landscape Park · Early Middle Ages (c. 1270 AD)</div>
       <h1 id="splash-title">Educational Reconstruction of the Yotvingian Settlement in Szurpiły</h1>
-      <p class="subtitle" id="splash-subtitle">
-        Explore the fortified hillfort and lakeside settlement complex of the Yotvingians
-        (<em>Jaćwingowie</em>), an early medieval West Baltic tribe, at the height of its
-        development around 1270 AD.
-      </p>
-      <p class="approx-note" id="splash-approx">
-        Reconstructed from archaeological excavations, 1 m LiDAR terrain data, and medieval
-        chronicles listed below. Some timber superstructures and everyday details are minor
-        historically informed approximations where organic remains have not survived.
-      </p>
+      <p class="subtitle" id="splash-subtitle"></p>
+      <p class="approx-note" id="splash-approx"></p>
 
       <div class="status-row">
         <div class="spinner" id="spinner"></div>
-        <div id="status-line">Loading WebAssembly module and 1 m LiDAR terrain…</div>
-        <button id="enter-btn" type="button">Explore 3D Reconstruction</button>
+        <div id="status-line"></div>
+        <button id="enter-btn" type="button"></button>
       </div>
       <div id="error-box"></div>
 
       <section class="sources" aria-labelledby="sources-heading">
-        <h2 id="sources-heading">Archaeological &amp; GIS Sources</h2>
-        <ul id="sources-list">
-          <li>
-            <strong>Marcin Engel</strong>, <em>Jaćwieskie ośrodki grodowe</em> (State Archaeological Museum in Warsaw &amp; University of Warsaw Faculty of Archaeology, 2020) —
-            <a href="https://wydawnictwopma.pl/serie/" target="_blank" rel="noopener noreferrer">PMA Catalogue</a> ·
-            <a href="https://github.com/hubertlepicki/szurpily/tree/main/references/images" target="_blank" rel="noopener noreferrer">Reference Plates</a>
-          </li>
-          <li>
-            <strong>Tomasz Żebrowski &amp; Cezary Sobczak</strong> — 3D archaeological visualizations of Castle Hill and the lower settlement (interpretive reconstructions) —
-            <a href="https://github.com/hubertlepicki/szurpily/tree/main/references/images" target="_blank" rel="noopener noreferrer">Plates in Repository</a>
-          </li>
-          <li>
-            <strong>Polish Geoportal (GUGiK)</strong> — modern 1 m LiDAR Digital Terrain Model (<code>NMT GRID1</code>, <code>EPSG:2180</code>) —
-            <a href="https://www.geoportal.gov.pl/" target="_blank" rel="noopener noreferrer">geoportal.gov.pl</a>
-          </li>
-          <li>
-            <strong>Historical Chronicles &amp; Research Synthesis</strong> — Galician–Volhynian Chronicle, Peter of Dusburg (<em>Chronicon terrae Prussiae</em>, 1326), and Mosiężysko (Site 8a) cremation ground studies —
-            <a href="https://github.com/hubertlepicki/szurpily/blob/main/references/szurpily-1270-research-and-architecture.md" target="_blank" rel="noopener noreferrer">Research Brief</a>
-          </li>
-        </ul>
+        <h2 id="sources-heading"></h2>
+        <ul id="sources-list"></ul>
       </section>
 
       <div class="footer-meta">
         <span>MIT License · © 2026 Hubert Łępicki</span>
-        <a href="https://github.com/hubertlepicki/szurpily" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a id="repo-link" href="https://github.com/hubertlepicki/szurpily" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
       </div>
     </div>
   </div>
 
   <script type="module">
+    const COPY = {
+      en: {
+        pageTitle: "Educational Reconstruction of the Yotvingian Settlement in Szurpiły (c. 1270 AD)",
+        crest: "Suwałki Landscape Park · Early Middle Ages (c. 1270 AD)",
+        title: "Educational Reconstruction of the Yotvingian Settlement in Szurpiły",
+        subtitle:
+          "Explore the fortified hillfort and lakeside settlement complex of the Yotvingians (Jaćwingowie), an early medieval West Baltic tribe, at the height of its development around 1270 AD.",
+        approx:
+          "Reconstructed from archaeological excavations, 1 m LiDAR terrain data, and medieval chronicles listed below. Some timber superstructures and everyday details are minor historically informed approximations where organic remains have not survived.",
+        loadingWasm: "Loading WebAssembly module and 1 m LiDAR terrain…",
+        loadingWorld: "Initializing 1270 AD world (Castle Hill, Market Square, Lower Settlement)…",
+        readyStatus: "World ready — explore on foot or take flight",
+        enterBtn: "Explore 3D Reconstruction",
+        aboutBtn: "Sources",
+        aboutAria: "Sources and project information",
+        sourcesHeading: "Archaeological & GIS Sources",
+        repoLink: "GitHub Repository",
+        errorStatus: "Unable to launch 3D view",
+        webglError:
+          "Your browser does not support WebGL2, which is required to render the Szurpiły 3D reconstruction.",
+        wasmErrorPrefix: "WebAssembly startup error: ",
+        sources: [
+          {
+            lead: "Marcin Engel, ",
+            em: "Jaćwieskie ośrodki grodowe",
+            mid: " (State Archaeological Museum in Warsaw & University of Warsaw Faculty of Archaeology, 2020) — ",
+            links: [
+              { label: "PMA Catalogue", href: "https://wydawnictwopma.pl/serie/" },
+              { label: "Reference Plates", href: "https://github.com/hubertlepicki/szurpily/tree/main/references/images" },
+            ],
+          },
+          {
+            lead: "Tomasz Żebrowski & Cezary Sobczak",
+            em: "",
+            mid: " — 3D archaeological visualizations of Castle Hill and the lower settlement (interpretive reconstructions) — ",
+            links: [
+              { label: "Plates in Repository", href: "https://github.com/hubertlepicki/szurpily/tree/main/references/images" },
+            ],
+          },
+          {
+            lead: "Polish Geoportal (GUGiK)",
+            em: "",
+            mid: " — modern 1 m LiDAR Digital Terrain Model (NMT GRID1, EPSG:2180) — ",
+            links: [
+              { label: "geoportal.gov.pl", href: "https://www.geoportal.gov.pl/" },
+            ],
+          },
+          {
+            lead: "Historical Chronicles & Research Synthesis",
+            em: "",
+            mid: " — Galician–Volhynian Chronicle, Peter of Dusburg (Chronicon terrae Prussiae, 1326), and Mosiężysko (Site 8a) cremation ground studies — ",
+            links: [
+              { label: "Research Brief", href: "https://github.com/hubertlepicki/szurpily/blob/main/references/szurpily-1270-research-and-architecture.md" },
+            ],
+          },
+        ],
+      },
+      pl: {
+        pageTitle: "Edukacyjna rekonstrukcja osady Jaćwingów w Szurpiłach (ok. 1270 r.)",
+        crest: "Suwalski Park Krajobrazowy · Wczesne średniowiecze (ok. 1270 r.)",
+        title: "Edukacyjna rekonstrukcja osady Jaćwingów w Szurpiłach",
+        subtitle:
+          "Poznaj gród i zespół osadniczy Jaćwingów — wczesnośredniowiecznego ludu zachodniobałtyjskiego — u szczytu rozwoju wokół Góry Zamkowej około 1270 roku.",
+        approx:
+          "Rekonstrukcję opracowano na podstawie badań archeologicznych, danych LiDAR 1 m oraz średniowiecznych kronik wymienionych poniżej. Część detali drewnianej zabudowy i życia codziennego przedstawiono w ostrożnym przybliżeniu.",
+        loadingWasm: "Pobieranie modułu WebAssembly i terenu LiDAR 1 m…",
+        loadingWorld: "Inicjalizacja świata 1270 r. (Góra Zamkowa, Targowisko, Podgrodzie)…",
+        readyStatus: "Świat gotowy — zwiedzaj pieszo lub wznieś się w powietrze",
+        enterBtn: "Wejdź do rekonstrukcji 3D",
+        aboutBtn: "Źródła",
+        aboutAria: "Źródła historyczne i informacje o projekcie",
+        sourcesHeading: "Źródła archeologiczne i GIS",
+        repoLink: "Repozytorium GitHub",
+        errorStatus: "Nie udało się uruchomić widoku 3D",
+        webglError:
+          "Twoja przeglądarka nie obsługuje WebGL2, który jest wymagany do renderowania rekonstrukcji 3D Szurpił.",
+        wasmErrorPrefix: "Błąd uruchamiania WebAssembly: ",
+        sources: [
+          {
+            lead: "Marcin Engel, ",
+            em: "Jaćwieskie ośrodki grodowe",
+            mid: " (Państwowe Muzeum Archeologiczne w Warszawie i Wydział Archeologii UW, 2020) — ",
+            links: [
+              { label: "Katalog PMA", href: "https://wydawnictwopma.pl/serie/" },
+              { label: "Ryciny referencyjne", href: "https://github.com/hubertlepicki/szurpily/tree/main/references/images" },
+            ],
+          },
+          {
+            lead: "Tomasz Żebrowski i Cezary Sobczak",
+            em: "",
+            mid: " — wizualizacje 3D Góry Zamkowej i podgrodzia (rekonstrukcje interpretacyjne) — ",
+            links: [
+              { label: "Plansze w repozytorium", href: "https://github.com/hubertlepicki/szurpily/tree/main/references/images" },
+            ],
+          },
+          {
+            lead: "Geoportal (GUGiK)",
+            em: "",
+            mid: " — współczesny Numeryczny Model Terenu LiDAR 1 m (NMT GRID1, EPSG:2180) — ",
+            links: [
+              { label: "geoportal.gov.pl", href: "https://www.geoportal.gov.pl/" },
+            ],
+          },
+          {
+            lead: "Kroniki historyczne i synteza badań",
+            em: "",
+            mid: " — Kronika halicko-wołyńska, Piotr z Dusburga (Chronicon terrae Prussiae, 1326) oraz badania cmentarzyska ciałopalnego Mosiężysko (stan. 8a) — ",
+            links: [
+              { label: "Opracowanie źródeł", href: "https://github.com/hubertlepicki/szurpily/blob/main/references/szurpily-1270-research-and-architecture.md" },
+            ],
+          },
+        ],
+      },
+    };
+
+    function detectInitialLang() {
+      const params = new URLSearchParams(window.location.search);
+      const q = (params.get("lang") || "").trim().split(/[-_]/)[0].toLowerCase();
+      if (q === "pl") return "pl";
+      if (q === "en") return "en";
+      const primary = (navigator.language || "").trim();
+      return /^pl(?:$|[-_])/i.test(primary) ? "pl" : "en";
+    }
+
     const stage = document.getElementById("stage");
     const overlay = document.getElementById("loading-overlay");
     const statusLine = document.getElementById("status-line");
@@ -288,9 +386,87 @@
     const enterBtn = document.getElementById("enter-btn");
     const aboutBtn = document.getElementById("about-btn");
     const canvas = document.getElementById("szurpily-canvas");
+    const sourcesList = document.getElementById("sources-list");
 
+    let currentLang = detectInitialLang();
+    let loadPhase = "loadingWasm";
     let appLoaded = false;
+
+    function renderCopy(lang) {
+      currentLang = lang === "pl" ? "pl" : "en";
+      const c = COPY[currentLang];
+      document.documentElement.lang = currentLang;
+      if (document.documentElement.getAttribute("data-lang") !== currentLang) {
+        document.documentElement.setAttribute("data-lang", currentLang);
+      }
+      document.title = c.pageTitle;
+      document.getElementById("splash-crest").textContent = c.crest;
+      document.getElementById("splash-title").textContent = c.title;
+      document.getElementById("splash-subtitle").textContent = c.subtitle;
+      document.getElementById("splash-approx").textContent = c.approx;
+      document.getElementById("sources-heading").textContent = c.sourcesHeading;
+      document.getElementById("repo-link").textContent = c.repoLink;
+      enterBtn.textContent = c.enterBtn;
+      aboutBtn.textContent = c.aboutBtn;
+      aboutBtn.setAttribute("aria-label", c.aboutAria);
+
+      if (loadPhase === "loadingWasm") statusLine.textContent = c.loadingWasm;
+      else if (loadPhase === "loadingWorld") statusLine.textContent = c.loadingWorld;
+      else if (loadPhase === "ready") statusLine.textContent = c.readyStatus;
+      else if (loadPhase === "error") statusLine.textContent = c.errorStatus;
+
+      sourcesList.replaceChildren();
+      for (const item of c.sources) {
+        const li = document.createElement("li");
+        const strong = document.createElement("strong");
+        strong.textContent = item.lead;
+        li.appendChild(strong);
+        if (item.em) {
+          const em = document.createElement("em");
+          em.textContent = item.em;
+          li.appendChild(em);
+        }
+        li.appendChild(document.createTextNode(item.mid));
+        item.links.forEach((lnk, idx) => {
+          if (idx > 0) li.appendChild(document.createTextNode(" · "));
+          const a = document.createElement("a");
+          a.href = lnk.href;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = lnk.label;
+          li.appendChild(a);
+        });
+        sourcesList.appendChild(li);
+      }
+    }
+
+    document.documentElement.removeAttribute("data-ready");
+    renderCopy(currentLang);
     stage.inert = true;
+
+    function markAppReady() {
+      if (appLoaded || loadPhase === "error") return;
+      appLoaded = true;
+      loadPhase = "ready";
+      spinner.style.display = "none";
+      statusLine.textContent = COPY[currentLang].readyStatus;
+      enterBtn.classList.add("ready");
+    }
+
+    // Sync DOM copy when Bevy toggles language (L / PL|EN) and detect first rendered frames
+    const attrObserver = new MutationObserver(() => {
+      const domLang = document.documentElement.getAttribute("data-lang");
+      if ((domLang === "pl" || domLang === "en") && domLang !== currentLang) {
+        renderCopy(domLang);
+      }
+      if (document.documentElement.getAttribute("data-ready") === "1") {
+        markAppReady();
+      }
+    });
+    attrObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-lang", "data-ready"],
+    });
 
     canvas.addEventListener("pointerdown", () => canvas.focus());
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -336,8 +512,13 @@
     );
 
     function showError(msg) {
+      appLoaded = false;
+      loadPhase = "error";
+      document.documentElement.removeAttribute("data-ready");
       spinner.style.display = "none";
-      statusLine.textContent = "Unable to launch 3D view";
+      enterBtn.classList.remove("ready");
+      aboutBtn.classList.remove("visible");
+      statusLine.textContent = COPY[currentLang].errorStatus;
       errorBox.style.display = "block";
       errorBox.textContent = msg;
     }
@@ -345,12 +526,13 @@
     const probe = document.createElement("canvas");
     const gl = probe.getContext("webgl2");
     if (!gl) {
-      showError("Your browser does not support WebGL2, which is required to render the Szurpiły 3D reconstruction.");
+      showError(COPY[currentLang].webglError);
     } else {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       import("./szurpily_app.js")
         .then(async (mod) => {
-          statusLine.textContent = "Initializing 1270 AD world (Castle Hill, Market Square, Lower Settlement)…";
+          loadPhase = "loadingWorld";
+          statusLine.textContent = COPY[currentLang].loadingWorld;
           try {
             await mod.default();
           } catch (err) {
@@ -360,14 +542,13 @@
               throw err;
             }
           }
-          appLoaded = true;
-          spinner.style.display = "none";
-          statusLine.textContent = "World ready — explore on foot or take flight";
-          enterBtn.classList.add("ready");
+          if (document.documentElement.getAttribute("data-ready") === "1") {
+            markAppReady();
+          }
         })
         .catch((err) => {
           console.error("Szurpily WASM startup error:", err);
-          showError(`WebAssembly startup error: ${err?.message || err}`);
+          showError(`${COPY[currentLang].wasmErrorPrefix}${err?.message || err}`);
         });
     }
   </script>

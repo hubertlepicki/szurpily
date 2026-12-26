@@ -59,7 +59,7 @@ use crate::{
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
 };
 #[cfg(target_arch = "wasm32")]
-use crate::camera::spawn_web_camera_components;
+use crate::{camera::spawn_web_camera_components, hud::sync_web_dom_language};
 use crate::{
     animals::{
         animate_animals_system, drive_gltf_animal_animations_system, spawn_medieval_animals,
@@ -113,7 +113,43 @@ fn main() {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn detect_web_language() -> szurpily_domain::i18n::Language {
+    let Some(win) = web_sys::window() else {
+        return szurpily_domain::i18n::Language::En;
+    };
+    // Prefer the normalized splash `data-lang` attribute so splash and Bevy always stay 100% identical
+    if let Some(doc) = win.document()
+        && let Some(root) = doc.document_element()
+        && let Some(attr) = root.get_attribute("data-lang")
+        && let Some(lang) = szurpily_domain::i18n::Language::parse_code(&attr)
+    {
+        return lang;
+    }
+    let query = win.location().search().unwrap_or_default();
+    let primary_locale = win.navigator().language();
+    szurpily_domain::i18n::Language::resolve_web(&query, primary_locale.as_deref())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn signal_web_app_ready_system(mut frames: Local<u8>) {
+    if *frames >= 3 {
+        return;
+    }
+    *frames += 1;
+    if *frames == 3
+        && let Some(win) = web_sys::window()
+        && let Some(doc) = win.document()
+        && let Some(root) = doc.document_element()
+    {
+        let _ = root.set_attribute("data-ready", "1");
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 fn run_web_app() -> Result<(), String> {
+    let initial_lang = detect_web_language();
+    sync_web_dom_language(initial_lang);
+
     let terrain_res = load_terrain_resource()?;
     let preset = default_market_spawn_preset(&terrain_res.0);
     let settlement_plan = plan_settlement(&terrain_res.0);
@@ -133,11 +169,9 @@ fn run_web_app() -> Result<(), String> {
             .set(asset_plugin)
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: szurpily_domain::i18n::ui_strings(
-                        szurpily_domain::i18n::Language::default(),
-                    )
-                    .window_title
-                    .to_string(),
+                    title: szurpily_domain::i18n::ui_strings(initial_lang)
+                        .window_title
+                        .to_string(),
                     canvas: Some("#szurpily-canvas".to_string()),
                     fit_canvas_to_parent: true,
                     prevent_default_event_handling: true,
@@ -159,7 +193,7 @@ fn run_web_app() -> Result<(), String> {
     })
     .insert_resource(WorldCollidersResource(colliders))
     .insert_resource(VirtualControlsState::default())
-    .insert_resource(ActiveLanguage::default())
+    .insert_resource(ActiveLanguage(initial_lang))
     .insert_resource(InitialInteractivePreset(preset, false))
     .add_systems(
         Startup,
@@ -199,7 +233,8 @@ fn run_web_app() -> Result<(), String> {
             animate_animals_system,
             drive_gltf_animal_animations_system,
         ),
-    );
+    )
+    .add_systems(Last, signal_web_app_ready_system);
 
     app.run();
     Ok(())

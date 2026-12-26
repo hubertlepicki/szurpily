@@ -5124,6 +5124,7 @@ dependencies = [
  "getrandom",
  "image",
  "szurpily-domain",
+ "web-sys",
 ]
 
 [[package]]
