@@ -263,21 +263,33 @@ fn save_captured_png(
     let (width, height) = rgb.dimensions();
 
     let mut luma_sum = 0.0_f64;
-    let mut luma_sq_sum = 0.0_f64;
-    for pixel in rgb.pixels() {
+    let mut center_sum = 0.0_f64;
+    let mut center_sq_sum = 0.0_f64;
+    let mut center_count = 0.0_f64;
+    let x0 = width / 4;
+    let x1 = (width * 3) / 4;
+    let y0 = height / 4;
+    let y1 = (height * 3) / 4;
+    for (px, py, pixel) in rgb.enumerate_pixels() {
         let r = pixel[0] as f64 / 255.0;
         let g = pixel[1] as f64 / 255.0;
         let b = pixel[2] as f64 / 255.0;
         let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         luma_sum += y;
-        luma_sq_sum += y * y;
+        if px >= x0 && px < x1 && py >= y0 && py < y1 {
+            center_sum += y;
+            center_sq_sum += y * y;
+            center_count += 1.0;
+        }
     }
     let count = (width as f64 * height as f64).max(1.0);
     let mean_luma = (luma_sum / count) as f32;
-    let variance = (luma_sq_sum / count - (mean_luma as f64).powi(2)).max(0.0);
-    let luma_stddev = variance.sqrt() as f32;
+    let c_count = center_count.max(1.0);
+    let c_mean = center_sum / c_count;
+    let c_stddev = (center_sq_sum / c_count - c_mean * c_mean).max(0.0).sqrt() as f32;
 
-    if mean_luma < 0.12 || luma_stddev < 0.015 {
+    // Inspect center 50% so corner HUD overlays cannot mask an unrendered flat clear-color frame
+    if mean_luma < 0.08 || c_stddev < 0.025 {
         return CaptureOutcome::BlankFrame(mean_luma);
     }
 

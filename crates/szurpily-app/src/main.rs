@@ -70,7 +70,7 @@ use crate::{
     grass_material::{SzurpilyGrassMaterial, animate_grass_wind_system},
     hillfort::spawn_hillfort_and_bridge,
     hud::{
-        VirtualControlsState, setup_explorer_hud, update_explorer_hud,
+        ActiveLanguage, VirtualControlsState, setup_explorer_hud, update_explorer_hud,
         update_virtual_controls_system,
     },
     npcs::{animate_npcs_system, spawn_medieval_npcs},
@@ -131,7 +131,11 @@ fn run_web_app() -> Result<(), String> {
             .set(asset_plugin)
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Szurpiły · 1270 AD".to_string(),
+                    title: szurpily_domain::i18n::ui_strings(
+                        szurpily_domain::i18n::Language::default(),
+                    )
+                    .window_title
+                    .to_string(),
                     canvas: Some("#szurpily-canvas".to_string()),
                     fit_canvas_to_parent: true,
                     prevent_default_event_handling: true,
@@ -149,6 +153,7 @@ fn run_web_app() -> Result<(), String> {
     .insert_resource(terrain_res)
     .insert_resource(WorldCollidersResource(colliders))
     .insert_resource(VirtualControlsState::default())
+    .insert_resource(ActiveLanguage::default())
     .insert_resource(InitialInteractivePreset(preset, false))
     .add_systems(
         Startup,
@@ -227,7 +232,9 @@ fn run_app(config: AppConfig) -> Result<(), String> {
                     .set(asset_plugin)
                     .set(WindowPlugin {
                         primary_window: Some(Window {
-                            title: "Szurpiły · 1270 AD".to_string(),
+                            title: szurpily_domain::i18n::ui_strings(config.language)
+                                .window_title
+                                .to_string(),
                             resolution: WindowResolution::new(config.width, config.height),
                             ..default()
                         }),
@@ -243,6 +250,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             .insert_resource(terrain_res)
             .insert_resource(WorldCollidersResource(colliders))
             .insert_resource(VirtualControlsState::default())
+            .insert_resource(ActiveLanguage(config.language))
             .insert_resource(InitialInteractivePreset(preset, start_free_fly))
             .add_systems(
                 Startup,
@@ -347,6 +355,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
 
             if config.capture_with_hud {
                 app.insert_resource(VirtualControlsState::default())
+                    .insert_resource(ActiveLanguage(config.language))
                     .add_systems(Startup, setup_explorer_hud)
                     .add_systems(Update, update_explorer_hud);
             }

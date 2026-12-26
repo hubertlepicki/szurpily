@@ -1,0 +1,290 @@
+/// Active interface language for Szurpiły 1270 AD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Language {
+    #[default]
+    Pl,
+    En,
+}
+
+impl Language {
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::Pl => Self::En,
+            Self::En => Self::Pl,
+        }
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Pl => "PL",
+            Self::En => "EN",
+        }
+    }
+
+    pub fn parse_code(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "pl" | "polish" | "polski" => Some(Self::Pl),
+            "en" | "english" | "angielski" => Some(Self::En),
+            _ => None,
+        }
+    }
+}
+
+/// Canonical historical zones and glacial lakes across the 1270 AD Szurpiły complex.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ZoneId {
+    UpperCitadel,
+    LowerBailey,
+    DefensiveCanalBridge,
+    MarketCraftQuarter,
+    NobleEstate,
+    LowerSettlement,
+    EasternPondSettlement,
+    EasternFrontierRampart,
+    MosiezyskoCremationGround,
+    PustelniaPeninsula,
+    LakeSzurpily,
+    LakeJeglowek,
+    LakeKluczysko,
+    LakeTchliczysko,
+    WoodlandFarmland,
+}
+
+impl ZoneId {
+    pub const ALL: &'static [Self] = &[
+        Self::UpperCitadel,
+        Self::LowerBailey,
+        Self::DefensiveCanalBridge,
+        Self::MarketCraftQuarter,
+        Self::NobleEstate,
+        Self::LowerSettlement,
+        Self::EasternPondSettlement,
+        Self::EasternFrontierRampart,
+        Self::MosiezyskoCremationGround,
+        Self::PustelniaPeninsula,
+        Self::LakeSzurpily,
+        Self::LakeJeglowek,
+        Self::LakeKluczysko,
+        Self::LakeTchliczysko,
+        Self::WoodlandFarmland,
+    ];
+
+    /// Localized title using authentic Polish toponyms in PL and natural English translations in EN.
+    pub const fn title(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (Self::UpperCitadel, Language::Pl) => "Góra Zamkowa — Majdan (gród górny)",
+            (Self::UpperCitadel, Language::En) => "Castle Hill — Upper Citadel",
+
+            (Self::LowerBailey, Language::Pl) => "Góra Zamkowa — Podzamcze i wały dolne",
+            (Self::LowerBailey, Language::En) => "Castle Hill — Lower Bailey & Ramparts",
+
+            (Self::DefensiveCanalBridge, Language::Pl) => "Przekop i most dębowy",
+            (Self::DefensiveCanalBridge, Language::En) => "Defensive Canal & Oak Trestle Bridge",
+
+            (Self::MarketCraftQuarter, Language::Pl) => "Targowisko i dzielnica rzemieślnicza",
+            (Self::MarketCraftQuarter, Language::En) => "Market Square & Craft Quarter",
+
+            (Self::NobleEstate, Language::Pl) => "Zagroda możnego",
+            (Self::NobleEstate, Language::En) => "Nobleman's Estate",
+
+            (Self::LowerSettlement, Language::Pl) => "Podgrodzie",
+            (Self::LowerSettlement, Language::En) => "Lower Settlement",
+
+            (Self::EasternPondSettlement, Language::Pl) => "Osada wschodnia (stan. 3b)",
+            (Self::EasternPondSettlement, Language::En) => "Eastern Pond Settlement (Site 3b)",
+
+            (Self::EasternFrontierRampart, Language::Pl) => "Wał wschodni — Czajewszczyzna (stan. 12)",
+            (Self::EasternFrontierRampart, Language::En) => "Eastern Frontier Rampart (Site 12)",
+
+            (Self::MosiezyskoCremationGround, Language::Pl) => "Cmentarzysko ciałopalne Mosiężysko (stan. 8a)",
+            (Self::MosiezyskoCremationGround, Language::En) => "Mosiężysko Cremation Ground (Site 8a)",
+
+            (Self::PustelniaPeninsula, Language::Pl) => "Półwysep Pustelnia",
+            (Self::PustelniaPeninsula, Language::En) => "Pustelnia Peninsula",
+
+            (Self::LakeSzurpily, Language::Pl) => "Jezioro Szurpiły",
+            (Self::LakeSzurpily, Language::En) => "Lake Szurpiły",
+
+            (Self::LakeJeglowek, Language::Pl) => "Jezioro Jegłówek",
+            (Self::LakeJeglowek, Language::En) => "Lake Jegłówek",
+
+            (Self::LakeKluczysko, Language::Pl) => "Jezioro Kluczysko",
+            (Self::LakeKluczysko, Language::En) => "Lake Kluczysko",
+
+            (Self::LakeTchliczysko, Language::Pl) => "Jezioro Tchliczysko",
+            (Self::LakeTchliczysko, Language::En) => "Lake Tchliczysko",
+
+            (Self::WoodlandFarmland, Language::Pl) => "Puszcza jaćwieska i pola uprawne",
+            (Self::WoodlandFarmland, Language::En) => "Yotvingian Woodland & Farmland",
+        }
+    }
+
+    /// Short compact label suited for minimap POI pins.
+    pub const fn short_label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (Self::UpperCitadel, Language::Pl) => "Gród",
+            (Self::UpperCitadel, Language::En) => "Citadel",
+            (Self::LowerBailey, Language::Pl) => "Wały",
+            (Self::LowerBailey, Language::En) => "Bailey",
+            (Self::DefensiveCanalBridge, Language::Pl) => "Most",
+            (Self::DefensiveCanalBridge, Language::En) => "Bridge",
+            (Self::MarketCraftQuarter, Language::Pl) => "Targ",
+            (Self::MarketCraftQuarter, Language::En) => "Market",
+            (Self::NobleEstate, Language::Pl) => "Zagroda",
+            (Self::NobleEstate, Language::En) => "Estate",
+            (Self::LowerSettlement, Language::Pl) => "Podgrodzie",
+            (Self::LowerSettlement, Language::En) => "Village",
+            (Self::EasternPondSettlement, Language::Pl) => "Stan. 3b",
+            (Self::EasternPondSettlement, Language::En) => "Site 3b",
+            (Self::EasternFrontierRampart, Language::Pl) => "Wał 12",
+            (Self::EasternFrontierRampart, Language::En) => "Site 12",
+            (Self::MosiezyskoCremationGround, Language::Pl) => "Mosiężysko",
+            (Self::MosiezyskoCremationGround, Language::En) => "Site 8a",
+            (Self::PustelniaPeninsula, Language::Pl) => "Pustelnia",
+            (Self::PustelniaPeninsula, Language::En) => "Pustelnia",
+            (Self::LakeSzurpily, Language::Pl) => "J. Szurpiły",
+            (Self::LakeSzurpily, Language::En) => "L. Szurpiły",
+            (Self::LakeJeglowek, Language::Pl) => "J. Jegłówek",
+            (Self::LakeJeglowek, Language::En) => "L. Jegłówek",
+            (Self::LakeKluczysko, Language::Pl) => "J. Kluczysko",
+            (Self::LakeKluczysko, Language::En) => "L. Kluczysko",
+            (Self::LakeTchliczysko, Language::Pl) => "J. Tchliczysko",
+            (Self::LakeTchliczysko, Language::En) => "L. Tchliczysko",
+            (Self::WoodlandFarmland, Language::Pl) => "Puszcza",
+            (Self::WoodlandFarmland, Language::En) => "Woodland",
+        }
+    }
+}
+
+/// Static HUD UI copy for the selected [`Language`].
+#[derive(Debug, Clone, Copy)]
+pub struct UiStrings {
+    pub window_title: &'static str,
+    pub app_title: &'static str,
+    pub mode_label: &'static str,
+    pub mode_walk: &'static str,
+    pub mode_water: &'static str,
+    pub mode_fly: &'static str,
+    pub controls_legend: &'static str,
+    pub btn_jump: &'static str,
+    pub btn_fly: &'static str,
+    pub btn_walk: &'static str,
+    pub lang_badge: &'static str,
+    pub north_letter: &'static str,
+    pub info_toggle_hide: &'static str,
+    pub info_toggle_show: &'static str,
+}
+
+pub const fn ui_strings(lang: Language) -> UiStrings {
+    match lang {
+        Language::Pl => UiStrings {
+            window_title: "Szurpiły · 1270 r.",
+            app_title: "SZURPIŁY · 1270 r.",
+            mode_label: "Tryb",
+            mode_walk: "Chód",
+            mode_water: "Pływanie",
+            mode_fly: "Swobodny lot",
+            controls_legend: "WASD ruch · Strzałki chód/obrót · Shift bieg · Spacja skok · F lot/chód · L język · 1-9/0 widoki · H HUD",
+            btn_jump: "Skok",
+            btn_fly: "Lot",
+            btn_walk: "Chód",
+            lang_badge: "PL | EN",
+            north_letter: "N",
+            info_toggle_hide: "Ukryj [I]",
+            info_toggle_show: "Opis [I]",
+        },
+        Language::En => UiStrings {
+            window_title: "Szurpiły · 1270 AD",
+            app_title: "SZURPIŁY · 1270 AD",
+            mode_label: "Mode",
+            mode_walk: "Ground Walk",
+            mode_water: "Floating on Water",
+            mode_fly: "Free-Fly",
+            controls_legend: "WASD move · Arrows walk/turn · Shift sprint · Space jump · F walk/fly · L lang · 1-9/0 views · H HUD",
+            btn_jump: "Jump",
+            btn_fly: "Fly",
+            btn_walk: "Walk",
+            lang_badge: "EN | PL",
+            north_letter: "N",
+            info_toggle_hide: "Hide [I]",
+            info_toggle_show: "Info [I]",
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_zone_has_non_empty_polish_and_natural_english_titles() {
+        let forbidden_en_hybrids = [
+            "Targowisko",
+            "Góra Zamkowa",
+            "Majdan",
+            "Zagroda",
+            "Przekop",
+            "Podgrodzie",
+        ];
+
+        for &zone in ZoneId::ALL {
+            let pl = zone.title(Language::Pl);
+            let en = zone.title(Language::En);
+            let short_pl = zone.short_label(Language::Pl);
+            let short_en = zone.short_label(Language::En);
+            assert!(!pl.is_empty(), "missing PL title for {zone:?}");
+            assert!(!en.is_empty(), "missing EN title for {zone:?}");
+            assert!(!short_pl.is_empty());
+            assert!(!short_en.is_empty());
+
+            for hybrid in forbidden_en_hybrids {
+                assert!(
+                    !en.contains(hybrid),
+                    "English title '{en}' for {zone:?} must translate '{hybrid}' into natural English"
+                );
+                assert!(
+                    !short_en.contains(hybrid),
+                    "English short label '{short_en}' for {zone:?} must translate '{hybrid}'"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn language_toggle_and_parsing_round_trip() {
+        assert_eq!(Language::default(), Language::Pl);
+        assert_eq!(Language::Pl.code(), "PL");
+        assert_eq!(Language::En.code(), "EN");
+        assert_eq!(Language::Pl.toggled(), Language::En);
+        assert_eq!(Language::En.toggled(), Language::Pl);
+        assert_eq!(Language::parse_code("pl"), Some(Language::Pl));
+        assert_eq!(Language::parse_code("  polski "), Some(Language::Pl));
+        assert_eq!(Language::parse_code("EN"), Some(Language::En));
+        assert_eq!(Language::parse_code("english"), Some(Language::En));
+        assert_eq!(Language::parse_code(""), None);
+        assert_eq!(Language::parse_code("de"), None);
+
+        for lang in [Language::Pl, Language::En] {
+            let s = ui_strings(lang);
+            assert!(!s.window_title.is_empty());
+            assert!(!s.app_title.is_empty());
+            assert!(!s.mode_label.is_empty());
+            assert!(!s.mode_walk.is_empty());
+            assert!(!s.mode_water.is_empty());
+            assert!(!s.mode_fly.is_empty());
+            assert!(!s.controls_legend.is_empty());
+            assert!(!s.btn_jump.is_empty());
+            assert!(!s.btn_fly.is_empty());
+            assert!(!s.btn_walk.is_empty());
+            assert!(!s.lang_badge.is_empty());
+            assert!(!s.north_letter.is_empty());
+            assert!(!s.info_toggle_hide.is_empty());
+            assert!(!s.info_toggle_show.is_empty());
+        }
+        assert!(ui_strings(Language::Pl).controls_legend.contains("Spacja skok"));
+        assert_eq!(ui_strings(Language::Pl).btn_jump, "Skok");
+        assert_eq!(ui_strings(Language::En).btn_jump, "Jump");
+        assert_eq!(ui_strings(Language::Pl).mode_walk, "Chód");
+        assert_eq!(ui_strings(Language::En).mode_walk, "Ground Walk");
+    }
+}

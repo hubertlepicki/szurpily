@@ -36,7 +36,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "podgrodzie-to-hillfort",
         filename: "02-podgrodzie-to-hillfort.png",
-        label: "Podgrodzie Looking North to Góra Zamkowa",
+        label: "Lower Settlement Looking North to Castle Hill",
         eye_map: MapPoint::new(-140.0, -135.0),
         eye_height_above_datum_m: 44.0,
         target_map: MapPoint::new(5.0, 185.0),
@@ -56,7 +56,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "targowisko-market",
         filename: "04-targowisko-market-plaza.png",
-        label: "Targowisko Market Plaza & Smithy",
+        label: "Market Square & Blacksmith Smithy",
         eye_map: MapPoint::new(-118.0, -34.0),
         eye_height_above_datum_m: 23.0,
         target_map: MapPoint::new(-86.0, 12.0),
@@ -66,7 +66,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "podgrodzie-street",
         filename: "05-podgrodzie-homestead-street.png",
-        label: "Podgrodzie Homesteads & Boardwalk",
+        label: "Lower Settlement Homesteads & Boardwalk",
         eye_map: MapPoint::new(-146.0, -108.0),
         eye_height_above_datum_m: 18.0,
         target_map: MapPoint::new(-116.0, -52.0),
@@ -76,7 +76,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "noble-zagroda",
         filename: "06-noble-zagroda.png",
-        label: "Noble Zagroda Compound",
+        label: "Nobleman's Estate",
         eye_map: MapPoint::new(-132.0, -32.0),
         eye_height_above_datum_m: 21.0,
         target_map: MapPoint::new(-165.0, -26.0),
@@ -86,7 +86,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "canal-bridge",
         filename: "07-canal-bridge-approach.png",
-        label: "Przekop Canal & Oak Trestle Bridge",
+        label: "Defensive Canal & Oak Trestle Bridge",
         eye_map: MapPoint::new(-64.0, 62.0),
         eye_height_above_datum_m: 12.0,
         target_map: MapPoint::new(-24.0, 118.0),
@@ -96,7 +96,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "hillfort-ramparts",
         filename: "08-hillfort-ramparts-ne-gate.png",
-        label: "Góra Zamkowa Double Ramparts & Asymmetric NE Gate",
+        label: "Castle Hill Double Ramparts & Asymmetric NE Gate",
         eye_map: MapPoint::new(112.0, 290.0),
         eye_height_above_datum_m: 58.0,
         target_map: MapPoint::new(30.0, 232.0),
@@ -106,7 +106,7 @@ const CANONICAL_PRESETS: &[CameraPreset] = &[
     CameraPreset {
         id: "majdan-interior",
         filename: "09-majdan-summit-interior.png",
-        label: "Góra Zamkowa Majdan Interior",
+        label: "Castle Hill Upper Citadel Interior",
         eye_map: MapPoint::new(6.0, 212.0),
         eye_height_above_datum_m: 48.0,
         target_map: MapPoint::new(34.0, 240.0),
@@ -169,5 +169,27 @@ mod tests {
         let market = find_preset("targowisko-market").expect("market preset must exist");
         assert_eq!(market.filename, "04-targowisko-market-plaza.png");
         assert!(find_preset("does-not-exist").is_none());
+    }
+
+    #[test]
+    fn canonical_preset_labels_use_natural_english_without_polish_hybrids() {
+        let forbidden = [
+            "Targowisko",
+            "Góra Zamkowa",
+            "Majdan",
+            "Zagroda",
+            "Przekop",
+            "Podgrodzie",
+        ];
+        for preset in canonical_presets() {
+            for word in forbidden {
+                assert!(
+                    !preset.label.contains(word),
+                    "preset '{}' label '{}' should use natural English instead of '{word}'",
+                    preset.id,
+                    preset.label
+                );
+            }
+        }
     }
 }
