@@ -9,7 +9,10 @@ use bevy::{
     window::PrimaryWindow,
 };
 use szurpily_domain::{
-    controls::rising_edge,
+    controls::{
+        POINTER_MOUSE_ID, TouchBinding, TouchOwnership, compute_hud_layout, rising_edge,
+        show_fly_vertical_buttons,
+    },
     coordinates::{WorldPoint, world_to_map},
     i18n::{Language, ui_strings},
     lore::zone_lore,
@@ -19,8 +22,8 @@ use szurpily_domain::{
 use crate::{
     camera::ExplorerCamera,
     minimap::{
-        MinimapBody, MinimapSourcePlans, build_minimap_image, build_player_arrow_image,
-        spawn_minimap_panel,
+        MinimapBody, MinimapLayoutSlot, MinimapSourcePlans, build_minimap_image,
+        build_player_arrow_image, spawn_minimap_panel,
     },
     terrain_builder::TerrainResource,
 };
@@ -56,15 +59,100 @@ pub enum HudTextSlot {
     AreaLoreToggleBtn,
     MinimapTitle,
     MinimapToggleBtn,
+    AscendBtn,
+    DescendBtn,
+}
+
+/// Nodes whose pixel box is driven by [`compute_hud_layout`].
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudLayoutSlot {
+    TopLeftColumn,
+    ControlsLegend,
+    LoreBody,
+    DpadRoot,
+    DpadRow,
+    DpadButton,
+    DpadIcon,
+    ActionStack,
+    JumpButton,
+    FlyButton,
+    AscendButton,
+    DescendButton,
+}
+
+/// Headless captures pass an explicit viewport because they have no primary window.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct HudViewportSize {
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Remembers manual Area Lore / Minimap collapse choices across resizes.
+#[derive(Resource, Debug, Default)]
+pub struct HudCollapseMemory {
+    pub lore_collapsed: Option<bool>,
+    pub map_collapsed: Option<bool>,
+    saw_compact: Option<bool>,
+}
+
+/// Live minimap body size in pixels. The minimap system repositions pins when this changes.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct MinimapDisplayPx(pub f32);
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(SystemParam)]
+pub struct ViewportForce<'w, 's> {
+    forced: Option<Res<'w, HudViewportSize>>,
+    windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(SystemParam)]
+pub struct ViewportForce<'w, 's> {
+    windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+}
+
+impl ViewportForce<'_, '_> {
+    fn size(&self) -> (f32, f32) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(forced) = &self.forced {
+            return (forced.width, forced.height);
+        }
+        self.windows
+            .single()
+            .map(|window| (window.width(), window.height()))
+            .unwrap_or((1280.0, 720.0))
+    }
+
+    fn focused(&self) -> bool {
+        self.windows
+            .single()
+            .map(|window| window.focused)
+            .unwrap_or(true)
+    }
+
+    fn cursor_and_scale(&self) -> (Option<Vec2>, f32) {
+        self.windows
+            .single()
+            .ok()
+            .map(|window| {
+                let scale = window.scale_factor();
+                (window.cursor_position().map(|point| point * scale), scale)
+            })
+            .unwrap_or((None, 1.0))
+    }
 }
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TouchControlAction {
     Forward,
     Backward,
-    TurnLeft,
-    TurnRight,
+    StrafeLeft,
+    StrafeRight,
     Jump,
+    Ascend,
+    Descend,
     ToggleFly,
     ToggleLanguage,
     ToggleAreaInfo,
@@ -72,11 +160,20 @@ pub enum TouchControlAction {
 }
 
 impl TouchControlAction {
-    const fn is_one_shot_toggle(self) -> bool {
-        matches!(
-            self,
-            Self::ToggleFly | Self::ToggleLanguage | Self::ToggleAreaInfo | Self::ToggleMinimap
-        )
+    const fn binding(self) -> TouchBinding {
+        match self {
+            Self::Forward => TouchBinding::Forward,
+            Self::Backward => TouchBinding::Backward,
+            Self::StrafeLeft => TouchBinding::StrafeLeft,
+            Self::StrafeRight => TouchBinding::StrafeRight,
+            Self::Jump => TouchBinding::Jump,
+            Self::Ascend => TouchBinding::Ascend,
+            Self::Descend => TouchBinding::Descend,
+            Self::ToggleFly => TouchBinding::ToggleFly,
+            Self::ToggleLanguage => TouchBinding::ToggleLanguage,
+            Self::ToggleAreaInfo => TouchBinding::ToggleAreaInfo,
+            Self::ToggleMinimap => TouchBinding::ToggleMinimap,
+        }
     }
 }
 
@@ -85,18 +182,19 @@ impl TouchControlAction {
 pub struct VirtualControlsState {
     pub forward: bool,
     pub backward: bool,
-    pub turn_left: bool,
-    pub turn_right: bool,
+    pub strafe_left: bool,
+    pub strafe_right: bool,
     pub jump_held: bool,
+    pub ascend_held: bool,
+    pub descend_held: bool,
     pub jump_just_pressed: bool,
     pub toggle_fly_just_pressed: bool,
     pub toggle_lang_just_pressed: bool,
     pub toggle_info_just_pressed: bool,
     pub toggle_map_just_pressed: bool,
-    /// Latched true when Left Mouse Button was pressed while over a HUD button; held until release.
+    /// Latched true when the pointer is captured by a HUD control (blocks canvas look).
     pub mouse_captured_by_ui: bool,
-    /// Specific HUD button where the current LMB press began (prevents cross-button/re-entry misfires).
-    captured_mouse_action: Option<TouchControlAction>,
+    ownership: TouchOwnership,
     /// Up to 4 active touch IDs that originated on HUD buttons (persisted until released).
     pub ui_touch_ids: [Option<u64>; 4],
     prev_jump_held: bool,
@@ -149,7 +247,7 @@ pub fn setup_explorer_hud(
     terrain: Res<TerrainResource>,
     plans: Res<MinimapSourcePlans>,
     lang: Res<ActiveLanguage>,
-    primary_window: Query<&Window, With<PrimaryWindow>>,
+    viewport: ViewportForce,
 ) {
     // Load full-Latin Noto Sans so Polish diacritics (ą ć ę ł ń ó ś ź ż) render cleanly in HUD.
     let font: Handle<Font> = asset_server.load("fonts/NotoSans-Regular.ttf");
@@ -160,16 +258,11 @@ pub fn setup_explorer_hud(
     let map_image = images.add(build_minimap_image(&terrain.0, &plans));
     let player_arrow_image = images.add(build_player_arrow_image());
     let strings = ui_strings(lang.0);
-    let win_w = primary_window
-        .single()
-        .map(|w| w.width())
-        .unwrap_or(1280.0);
-    let narrow_viewport = win_w < 780.0;
-    let col_width = if narrow_viewport {
-        (win_w - 32.0).clamp(240.0, 440.0)
-    } else {
-        485.0
-    };
+    let (win_w, win_h) = viewport.size();
+    let layout = compute_hud_layout(win_w, win_h);
+    let compact = layout.compact;
+    commands.insert_resource(HudCollapseMemory::default());
+    commands.insert_resource(MinimapDisplayPx(layout.minimap_side_px));
 
     // Full-screen transparent HUD container (toggled together via H key)
     commands
@@ -188,11 +281,12 @@ pub fn setup_explorer_hud(
             // 1. Top-left column: Explorer Info Card + Prominent Source-Verified Historical Area Card
             root.spawn((
                 Name::new("Top-Left HUD Column"),
+                HudLayoutSlot::TopLeftColumn,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Px(16.0),
-                    top: Val::Px(16.0),
-                    width: Val::Px(col_width),
+                    left: Val::Px(layout.margin),
+                    top: Val::Px(layout.margin),
+                    width: Val::Px(layout.info.width),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(8.0),
                     ..default()
@@ -275,7 +369,16 @@ pub fn setup_explorer_hud(
                     ));
                     parent.spawn((
                         HudTextSlot::ControlsLegend,
+                        HudLayoutSlot::ControlsLegend,
                         Text::new(strings.controls_legend),
+                        Node {
+                            display: if layout.legend_visible {
+                                Display::Flex
+                            } else {
+                                Display::None
+                            },
+                            ..default()
+                        },
                         TextFont {
                             font: font.clone().into(),
                             font_size: FontSize::Px(10.5),
@@ -348,7 +451,7 @@ pub fn setup_explorer_hud(
                             .with_children(|btn| {
                                 btn.spawn((
                                     HudTextSlot::AreaLoreToggleBtn,
-                                    Text::new(if narrow_viewport {
+                                    Text::new(if compact {
                                         strings.info_toggle_show
                                     } else {
                                         strings.info_toggle_hide
@@ -366,12 +469,15 @@ pub fn setup_explorer_hud(
 
                     card.spawn((
                         AreaLoreBodyNode,
+                        HudLayoutSlot::LoreBody,
                         Node {
-                            display: if narrow_viewport {
+                            display: if layout.lore_starts_collapsed {
                                 Display::None
                             } else {
                                 Display::Flex
                             },
+                            max_height: Val::Px(layout.lore_body_expanded.height),
+                            overflow: Overflow::scroll_y(),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(4.0),
                             ..default()
@@ -410,49 +516,72 @@ pub fn setup_explorer_hud(
                 player_arrow_image,
                 font.clone(),
                 lang.0,
-                narrow_viewport,
+                &layout,
             );
 
             // 3. Bottom-left on-screen directional D-pad (mobile/tablet & mouse touch steering)
             root.spawn((
                 Name::new("On-Screen D-Pad"),
+                HudLayoutSlot::DpadRoot,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Px(16.0),
-                    bottom: Val::Px(16.0),
+                    left: Val::Px(layout.margin),
+                    bottom: Val::Px(layout.margin),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(layout.dpad_gap_px),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
             .with_children(|dpad| {
-                spawn_arrow_button(dpad, TouchControlAction::Forward, icon_up);
+                spawn_arrow_button(
+                    dpad,
+                    TouchControlAction::Forward,
+                    icon_up,
+                    layout.dpad_button_px,
+                );
                 dpad.spawn((
+                    HudLayoutSlot::DpadRow,
                     Node {
                         flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(6.0),
+                        column_gap: Val::Px(layout.dpad_gap_px),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
                 .with_children(|row| {
-                    spawn_arrow_button(row, TouchControlAction::TurnLeft, icon_left);
-                    spawn_arrow_button(row, TouchControlAction::Backward, icon_down);
-                    spawn_arrow_button(row, TouchControlAction::TurnRight, icon_right);
+                    spawn_arrow_button(
+                        row,
+                        TouchControlAction::StrafeLeft,
+                        icon_left,
+                        layout.dpad_button_px,
+                    );
+                    spawn_arrow_button(
+                        row,
+                        TouchControlAction::Backward,
+                        icon_down,
+                        layout.dpad_button_px,
+                    );
+                    spawn_arrow_button(
+                        row,
+                        TouchControlAction::StrafeRight,
+                        icon_right,
+                        layout.dpad_button_px,
+                    );
                 });
             });
 
             // 4. Bottom-right on-screen Jump & Walk/Fly action buttons
             root.spawn((
                 Name::new("On-Screen Action Buttons"),
+                HudLayoutSlot::ActionStack,
                 Node {
                     position_type: PositionType::Absolute,
-                    right: Val::Px(16.0),
-                    bottom: Val::Px(16.0),
+                    right: Val::Px(layout.margin),
+                    bottom: Val::Px(layout.margin),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
+                    row_gap: Val::Px(layout.action_gap_px),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -460,17 +589,55 @@ pub fn setup_explorer_hud(
             .with_children(|actions| {
                 spawn_label_button(
                     actions,
-                    TouchControlAction::Jump,
-                    strings.btn_jump,
                     font.clone(),
-                    HudTextSlot::JumpBtn,
+                    HudButtonSpec {
+                        action: TouchControlAction::Jump,
+                        label: strings.btn_jump,
+                        text_slot: HudTextSlot::JumpBtn,
+                        layout_slot: HudLayoutSlot::JumpButton,
+                        display: Display::Flex,
+                        width_px: layout.action_width_px,
+                        height_px: layout.action_height_px,
+                    },
                 );
                 spawn_label_button(
                     actions,
-                    TouchControlAction::ToggleFly,
-                    strings.btn_fly,
+                    font.clone(),
+                    HudButtonSpec {
+                        action: TouchControlAction::ToggleFly,
+                        label: strings.btn_fly,
+                        text_slot: HudTextSlot::FlyBtn,
+                        layout_slot: HudLayoutSlot::FlyButton,
+                        display: Display::Flex,
+                        width_px: layout.action_width_px,
+                        height_px: layout.action_height_px,
+                    },
+                );
+                spawn_label_button(
+                    actions,
+                    font.clone(),
+                    HudButtonSpec {
+                        action: TouchControlAction::Ascend,
+                        label: strings.btn_ascend,
+                        text_slot: HudTextSlot::AscendBtn,
+                        layout_slot: HudLayoutSlot::AscendButton,
+                        display: Display::None,
+                        width_px: layout.action_width_px,
+                        height_px: layout.action_height_px,
+                    },
+                );
+                spawn_label_button(
+                    actions,
                     font,
-                    HudTextSlot::FlyBtn,
+                    HudButtonSpec {
+                        action: TouchControlAction::Descend,
+                        label: strings.btn_descend,
+                        text_slot: HudTextSlot::DescendBtn,
+                        layout_slot: HudLayoutSlot::DescendButton,
+                        display: Display::None,
+                        width_px: layout.action_width_px,
+                        height_px: layout.action_height_px,
+                    },
                 );
             });
         });
@@ -480,13 +647,16 @@ fn spawn_arrow_button(
     parent: &mut ChildSpawnerCommands,
     action: TouchControlAction,
     icon: Handle<Image>,
+    button_px: f32,
 ) {
+    let icon_px = (button_px * 0.5).clamp(14.0, 24.0);
     parent
         .spawn((
             action,
+            HudLayoutSlot::DpadButton,
             Node {
-                width: Val::Px(48.0),
-                height: Val::Px(48.0),
+                width: Val::Px(button_px),
+                height: Val::Px(button_px),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(Val::Px(1.5)),
@@ -498,10 +668,11 @@ fn spawn_arrow_button(
         ))
         .with_children(|btn| {
             btn.spawn((
+                HudLayoutSlot::DpadIcon,
                 ImageNode::new(icon),
                 Node {
-                    width: Val::Px(24.0),
-                    height: Val::Px(24.0),
+                    width: Val::Px(icon_px),
+                    height: Val::Px(icon_px),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -509,19 +680,25 @@ fn spawn_arrow_button(
         });
 }
 
-fn spawn_label_button(
-    parent: &mut ChildSpawnerCommands,
+struct HudButtonSpec {
     action: TouchControlAction,
-    label: &str,
-    font: Handle<Font>,
-    slot: HudTextSlot,
-) {
+    label: &'static str,
+    text_slot: HudTextSlot,
+    layout_slot: HudLayoutSlot,
+    display: Display,
+    width_px: f32,
+    height_px: f32,
+}
+
+fn spawn_label_button(parent: &mut ChildSpawnerCommands, font: Handle<Font>, spec: HudButtonSpec) {
     parent
         .spawn((
-            action,
+            spec.action,
+            spec.layout_slot,
             Node {
-                width: Val::Px(74.0),
-                height: Val::Px(44.0),
+                display: spec.display,
+                width: Val::Px(spec.width_px),
+                height: Val::Px(spec.height_px),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(Val::Px(1.5)),
@@ -533,8 +710,8 @@ fn spawn_label_button(
         ))
         .with_children(|btn| {
             btn.spawn((
-                slot,
-                Text::new(label),
+                spec.text_slot,
+                Text::new(spec.label),
                 TextFont {
                     font: font.into(),
                     font_size: FontSize::Px(13.0),
@@ -546,10 +723,39 @@ fn spawn_label_button(
         });
 }
 
-/// Polls mouse pointer and multi-touch `Touches` against all virtual HUD buttons, latching
-/// gesture ownership at press start so canvas drag-look and HUD button presses never cross-fire.
+fn hit_button(
+    buttons: &Query<(
+        &TouchControlAction,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &mut BackgroundColor,
+    )>,
+    point: Vec2,
+) -> Option<TouchBinding> {
+    for (action, computed, ui_tf, _) in buttons {
+        if !computed.is_empty() && computed.contains_point(*ui_tf, point) {
+            return Some(action.binding());
+        }
+    }
+    None
+}
+
+fn set_val(slot: &mut Val, next: Val) {
+    if *slot != next {
+        *slot = next;
+    }
+}
+
+fn set_display(node: &mut Node, display: Display) {
+    if node.display != display {
+        node.display = display;
+    }
+}
+
+/// Polls mouse pointer and multi-touch `Touches` against HUD buttons.
+/// D-pad directions slide as one group. Jump, Descend, and toggles stay on the button that caught the finger.
 pub fn update_virtual_controls_system(
-    primary_window: Query<&Window, With<PrimaryWindow>>,
+    viewport: ViewportForce,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
     mut state: ResMut<VirtualControlsState>,
@@ -563,17 +769,19 @@ pub fn update_virtual_controls_system(
 ) {
     state.forward = false;
     state.backward = false;
-    state.turn_left = false;
-    state.turn_right = false;
+    state.strafe_left = false;
+    state.strafe_right = false;
     state.jump_held = false;
+    state.ascend_held = false;
+    state.descend_held = false;
 
     let hud_hidden = root_vis
         .single()
         .map(|v| *v == Visibility::Hidden)
         .unwrap_or(false);
-    if hud_hidden {
+    if hud_hidden || !viewport.focused() {
         state.mouse_captured_by_ui = false;
-        state.captured_mouse_action = None;
+        state.ownership.clear();
         state.ui_touch_ids = [None; 4];
         state.jump_just_pressed = false;
         state.toggle_fly_just_pressed = false;
@@ -588,88 +796,88 @@ pub fn update_virtual_controls_system(
         return;
     }
 
-    // Prune touches that ended on previous frames
-    state.prune_released_touches(&touches);
-
-    let (cursor_phys, scale_factor) = primary_window
-        .single()
-        .ok()
-        .map(|w| {
-            let sf = w.scale_factor();
-            (w.cursor_position().map(|p| p * sf), sf)
-        })
-        .unwrap_or((None, 1.0));
-
+    let (cursor_phys, scale_factor) = viewport.cursor_and_scale();
     let mouse_down = mouse_buttons.pressed(MouseButton::Left);
     let mouse_just_pressed = mouse_buttons.just_pressed(MouseButton::Left);
-    let mouse_active = mouse_down || mouse_just_pressed;
-    if !mouse_active {
-        state.mouse_captured_by_ui = false;
-        state.captured_mouse_action = None;
+
+    for touch in touches.iter_just_released() {
+        state.ownership.release(touch.id());
+    }
+    for touch in touches.iter_just_canceled() {
+        state.ownership.release(touch.id());
     }
 
-    // First pass: latch newly started mouse/touch presses that originate on a HUD button
     if mouse_just_pressed
-        && let Some(cp) = cursor_phys
+        && let Some(cursor) = cursor_phys
+        && let Some(binding) = hit_button(&buttons, cursor)
     {
-        for (&action, computed, ui_tf, _) in &buttons {
-            if !computed.is_empty() && computed.contains_point(*ui_tf, cp) {
-                state.mouse_captured_by_ui = true;
-                state.captured_mouse_action = Some(action);
-                break;
-            }
-        }
+        state.ownership.press(POINTER_MOUSE_ID, binding);
     }
-    for touch in touches.iter_just_pressed() {
-        let tp = touch.position() * scale_factor;
-        for (_, computed, ui_tf, _) in &buttons {
-            if !computed.is_empty() && computed.contains_point(*ui_tf, tp) {
-                state.record_ui_touch(touch.id());
-                break;
-            }
+    if mouse_down {
+        if state.ownership.contains(POINTER_MOUSE_ID) {
+            let under = cursor_phys.and_then(|cursor| hit_button(&buttons, cursor));
+            state.ownership.slide(POINTER_MOUSE_ID, under);
         }
+    } else {
+        state.ownership.release(POINTER_MOUSE_ID);
     }
 
+    for touch in touches.iter_just_pressed() {
+        let point = touch.position() * scale_factor;
+        if let Some(binding) = hit_button(&buttons, point) {
+            state.ownership.press(touch.id(), binding);
+            state.record_ui_touch(touch.id());
+        }
+    }
+    for touch in touches.iter() {
+        if state.ownership.contains(touch.id()) {
+            let point = touch.position() * scale_factor;
+            state
+                .ownership
+                .slide(touch.id(), hit_button(&buttons, point));
+        }
+    }
+    state.prune_released_touches(&touches);
+
+    let mut forward = false;
+    let mut backward = false;
+    let mut strafe_left = false;
+    let mut strafe_right = false;
+    let mut jump_held = false;
+    let mut ascend_held = false;
+    let mut descend_held = false;
     let mut fly_held = false;
     let mut lang_held = false;
     let mut info_held = false;
     let mut map_held = false;
 
-    // Second pass: evaluate held/just-tapped UI-owned pointers against each button
     for (&action, computed, ui_tf, mut bg) in &mut buttons {
         let valid = !computed.is_empty();
-        let cursor_over = valid && cursor_phys.is_some_and(|cp| computed.contains_point(*ui_tf, cp));
-        let mouse_hits = if action.is_one_shot_toggle() {
-            state.mouse_captured_by_ui && mouse_active && state.captured_mouse_action == Some(action)
-        } else {
-            state.mouse_captured_by_ui && mouse_active && cursor_over
-        };
-        let mut pressed = mouse_hits;
-
-        if valid {
-            for touch in touches.iter().chain(touches.iter_just_pressed()) {
-                if state.is_ui_touch(touch.id()) {
-                    let tp = touch.position() * scale_factor;
-                    if computed.contains_point(*ui_tf, tp) {
-                        pressed = true;
-                        break;
-                    }
-                }
+        let cursor_over =
+            valid && cursor_phys.is_some_and(|cursor| computed.contains_point(*ui_tf, cursor));
+        let binding = action.binding();
+        let mut pressed = false;
+        state.ownership.for_each_held(|held| {
+            if held == binding {
+                pressed = true;
             }
-        }
-
-        let desired_bg = if pressed {
+        });
+        if pressed {
             match action {
-                TouchControlAction::Forward => state.forward = true,
-                TouchControlAction::Backward => state.backward = true,
-                TouchControlAction::TurnLeft => state.turn_left = true,
-                TouchControlAction::TurnRight => state.turn_right = true,
-                TouchControlAction::Jump => state.jump_held = true,
+                TouchControlAction::Forward => forward = true,
+                TouchControlAction::Backward => backward = true,
+                TouchControlAction::StrafeLeft => strafe_left = true,
+                TouchControlAction::StrafeRight => strafe_right = true,
+                TouchControlAction::Jump => jump_held = true,
+                TouchControlAction::Ascend => ascend_held = true,
+                TouchControlAction::Descend => descend_held = true,
                 TouchControlAction::ToggleFly => fly_held = true,
                 TouchControlAction::ToggleLanguage => lang_held = true,
                 TouchControlAction::ToggleAreaInfo => info_held = true,
                 TouchControlAction::ToggleMinimap => map_held = true,
             }
+        }
+        let desired_bg = if pressed {
             BackgroundColor(BTN_PRESSED_BG)
         } else if cursor_over && !mouse_down {
             BackgroundColor(BTN_HOVER_BG)
@@ -679,17 +887,20 @@ pub fn update_virtual_controls_system(
         bg.set_if_neq(desired_bg);
     }
 
-    if !mouse_down {
-        state.mouse_captured_by_ui = false;
-        state.captured_mouse_action = None;
-    }
-
-    state.jump_just_pressed = rising_edge(state.prev_jump_held, state.jump_held);
+    state.forward = forward;
+    state.backward = backward;
+    state.strafe_left = strafe_left;
+    state.strafe_right = strafe_right;
+    state.jump_held = jump_held;
+    state.ascend_held = ascend_held;
+    state.descend_held = descend_held;
+    state.mouse_captured_by_ui = state.ownership.contains(POINTER_MOUSE_ID);
+    state.jump_just_pressed = rising_edge(state.prev_jump_held, jump_held);
     state.toggle_fly_just_pressed = rising_edge(state.prev_fly_held, fly_held);
     state.toggle_lang_just_pressed = rising_edge(state.prev_lang_held, lang_held);
     state.toggle_info_just_pressed = rising_edge(state.prev_info_held, info_held);
     state.toggle_map_just_pressed = rising_edge(state.prev_map_held, map_held);
-    state.prev_jump_held = state.jump_held;
+    state.prev_jump_held = jump_held;
     state.prev_fly_held = fly_held;
     state.prev_lang_held = lang_held;
     state.prev_info_held = info_held;
@@ -703,6 +914,7 @@ pub struct HudUpdateParams<'w, 's> {
     diagnostics: Res<'w, DiagnosticsStore>,
     virtual_controls: Res<'w, VirtualControlsState>,
     lang: ResMut<'w, ActiveLanguage>,
+    collapse: ResMut<'w, HudCollapseMemory>,
     primary_window: Query<'w, 's, &'static mut Window, With<PrimaryWindow>>,
 }
 
@@ -770,6 +982,7 @@ pub fn update_explorer_hud(
             Display::None => Display::Flex,
             _ => Display::None,
         };
+        params.collapse.lore_collapsed = Some(lore_node.display == Display::None);
     }
 
     let lore_collapsed = panels
@@ -859,6 +1072,8 @@ pub fn update_explorer_hud(
             }
             HudTextSlot::ControlsLegend => strings.controls_legend,
             HudTextSlot::JumpBtn => strings.btn_jump,
+            HudTextSlot::AscendBtn => strings.btn_ascend,
+            HudTextSlot::DescendBtn => strings.btn_descend,
             HudTextSlot::FlyBtn => fly_label,
             HudTextSlot::LangBtn => strings.lang_badge,
         };
@@ -910,4 +1125,168 @@ fn build_arrow_icon_image(dir: ArrowDir) -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     )
+}
+
+#[derive(SystemParam)]
+pub(crate) struct HudLayoutTargets<'w, 's> {
+    hud: Query<'w, 's, (&'static HudLayoutSlot, &'static mut Node), Without<MinimapLayoutSlot>>,
+    map: Query<
+        'w,
+        's,
+        (&'static MinimapLayoutSlot, &'static mut Node),
+        Without<HudLayoutSlot>,
+    >,
+}
+
+/// Reflows HUD slots when the viewport or walk/fly mode changes. Skips the query when nothing changed.
+pub fn sync_hud_layout_system(
+    viewport: ViewportForce,
+    cameras: Query<&ExplorerCamera>,
+    mut memory: ResMut<HudCollapseMemory>,
+    mut metrics: ResMut<MinimapDisplayPx>,
+    mut ui: HudLayoutTargets,
+    mut applied: Local<Option<(i32, i32, bool)>>,
+) {
+    let (width, height) = viewport.size();
+    let layout = compute_hud_layout(width, height);
+    let free_fly = cameras
+        .single()
+        .map(|camera| camera.free_fly)
+        .unwrap_or(false);
+    let key = (width.round() as i32, height.round() as i32, free_fly);
+    if *applied == Some(key) {
+        return;
+    }
+    *applied = Some(key);
+    if metrics.0 != layout.minimap_side_px {
+        metrics.0 = layout.minimap_side_px;
+    }
+
+    let (show_up, show_down) = show_fly_vertical_buttons(free_fly);
+    let jump_display = if free_fly {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    let ascend_display = if show_up {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    let descend_display = if show_down {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    let legend_display = if layout.legend_visible {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    let icon_px = (layout.dpad_button_px * 0.5).clamp(14.0, 24.0);
+    let refresh_collapse = memory.saw_compact != Some(layout.compact);
+    let lore_display = if memory
+        .lore_collapsed
+        .unwrap_or(layout.lore_starts_collapsed)
+    {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    let map_display = if memory
+        .map_collapsed
+        .unwrap_or(layout.minimap_starts_collapsed)
+    {
+        Display::None
+    } else {
+        Display::Flex
+    };
+
+    for (slot, mut node) in &mut ui.hud {
+        match *slot {
+            HudLayoutSlot::TopLeftColumn => {
+                set_val(&mut node.left, Val::Px(layout.margin));
+                set_val(&mut node.top, Val::Px(layout.margin));
+                set_val(&mut node.width, Val::Px(layout.info.width));
+            }
+            HudLayoutSlot::ControlsLegend => set_display(&mut node, legend_display),
+            HudLayoutSlot::LoreBody => {
+                set_val(
+                    &mut node.max_height,
+                    Val::Px(layout.lore_body_expanded.height.max(1.0)),
+                );
+                if refresh_collapse {
+                    set_display(&mut node, lore_display);
+                }
+            }
+            HudLayoutSlot::DpadRoot => {
+                set_val(&mut node.left, Val::Px(layout.margin));
+                set_val(&mut node.bottom, Val::Px(layout.margin));
+                set_val(&mut node.row_gap, Val::Px(layout.dpad_gap_px));
+            }
+            HudLayoutSlot::DpadRow => {
+                set_val(&mut node.column_gap, Val::Px(layout.dpad_gap_px));
+            }
+            HudLayoutSlot::DpadButton => {
+                set_val(&mut node.width, Val::Px(layout.dpad_button_px));
+                set_val(&mut node.height, Val::Px(layout.dpad_button_px));
+            }
+            HudLayoutSlot::DpadIcon => {
+                set_val(&mut node.width, Val::Px(icon_px));
+                set_val(&mut node.height, Val::Px(icon_px));
+            }
+            HudLayoutSlot::ActionStack => {
+                set_val(&mut node.right, Val::Px(layout.margin));
+                set_val(&mut node.bottom, Val::Px(layout.margin));
+                set_val(&mut node.row_gap, Val::Px(layout.action_gap_px));
+            }
+            HudLayoutSlot::JumpButton => {
+                set_val(&mut node.width, Val::Px(layout.action_width_px));
+                set_val(&mut node.height, Val::Px(layout.action_height_px));
+                set_display(&mut node, jump_display);
+            }
+            HudLayoutSlot::FlyButton => {
+                set_val(&mut node.width, Val::Px(layout.action_width_px));
+                set_val(&mut node.height, Val::Px(layout.action_height_px));
+            }
+            HudLayoutSlot::AscendButton => {
+                set_val(&mut node.width, Val::Px(layout.action_width_px));
+                set_val(&mut node.height, Val::Px(layout.action_height_px));
+                set_display(&mut node, ascend_display);
+            }
+            HudLayoutSlot::DescendButton => {
+                set_val(&mut node.width, Val::Px(layout.action_width_px));
+                set_val(&mut node.height, Val::Px(layout.action_height_px));
+                set_display(&mut node, descend_display);
+            }
+        }
+    }
+
+    for (slot, mut node) in &mut ui.map {
+        match *slot {
+            MinimapLayoutSlot::Panel => {
+                set_val(&mut node.right, Val::Px(layout.margin));
+                set_val(&mut node.top, Val::Px(layout.margin));
+            }
+            MinimapLayoutSlot::Header => {
+                let header_w = if layout.compact {
+                    layout.minimap_side_px.max(200.0)
+                } else {
+                    layout.minimap_side_px
+                };
+                set_val(&mut node.width, Val::Px(header_w));
+            }
+            MinimapLayoutSlot::Body => {
+                set_val(&mut node.width, Val::Px(layout.minimap_side_px));
+                set_val(&mut node.height, Val::Px(layout.minimap_side_px));
+                if refresh_collapse {
+                    set_display(&mut node, map_display);
+                }
+            }
+        }
+    }
+
+    if refresh_collapse {
+        memory.saw_compact = Some(layout.compact);
+    }
 }

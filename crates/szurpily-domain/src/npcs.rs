@@ -1765,7 +1765,8 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     let jeglowek_tower = find_tower("watchtower-jeglowek-island", marks.jeglowek_watchtower_island);
     let eastern_ridge_tower = find_tower("watchtower-eastern-ridge", MapPoint::new(255.0, 322.0));
 
-    let tower_lookouts: &[(&'static str, &'static str, MapPoint, (f32, f32), f32)] = &[
+    type LookoutSpec = (&'static str, &'static str, MapPoint, (f32, f32), f32);
+    let tower_lookouts: &[LookoutSpec] = &[
         (
             "tower-guard-majdan-south",
             "Gediminas (Majdan Signal Lookout)",
@@ -1826,7 +1827,16 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     // =========================================================================
     // 8. OUTER MOUNTED HORSE GUARDS PATROLLING OUTSIDE THE WALLS (4 gentle, wide loops)
     // =========================================================================
-    let outer_cavalry: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], [f32; 3], f32)] = &[
+    type CavalrySpec = (
+        &'static str,
+        &'static str,
+        &'static str,
+        Vec<MapPoint>,
+        [f32; 3],
+        [f32; 3],
+        f32,
+    );
+    let outer_cavalry: &[CavalrySpec] = &[
         (
             "cavalry-outer-east-site12",
             "Vykintas (Outer Site 12 Rider)",
@@ -1911,7 +1921,16 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     // =========================================================================
     // 9. VILLAGE CHILDREN PLAYING & DOING CHORES (14 kids across all districts)
     // =========================================================================
-    let playing_children: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], HeadgearKind, f32)] = &[
+    type PlayingChildSpec = (
+        &'static str,
+        &'static str,
+        &'static str,
+        Vec<MapPoint>,
+        [f32; 3],
+        HeadgearKind,
+        f32,
+    );
+    let playing_children: &[PlayingChildSpec] = &[
         (
             "child-play-targowisko-1",
             "Vytautas (Playing Tag)",
@@ -2063,7 +2082,18 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
     });
 
     // 7 outdoor children doing daily village chores (carrying baskets, feeding chickens, fetching water)
-    let chore_work_children: &[(&'static str, &'static str, &'static str, MapPoint, f32, [f32; 3], HeadgearKind, CarriedItem, f32)] = &[
+    type WorkChildSpec = (
+        &'static str,
+        &'static str,
+        &'static str,
+        MapPoint,
+        f32,
+        [f32; 3],
+        HeadgearKind,
+        CarriedItem,
+        f32,
+    );
+    let chore_work_children: &[WorkChildSpec] = &[
         (
             "child-chore-chickens-mkt",
             "Rasa (Feeding Market Chickens)",
@@ -2141,7 +2171,7 @@ pub fn plan_npcs(sampler: &TerrainSampler) -> Vec<NpcActor> {
         });
     }
 
-    let chore_errand_children: &[(&'static str, &'static str, &'static str, Vec<MapPoint>, [f32; 3], HeadgearKind, f32)] = &[
+    let chore_errand_children: &[PlayingChildSpec] = &[
         (
             "child-errand-boardwalk-north",
             "Lukas (Grain Basket Errand)",

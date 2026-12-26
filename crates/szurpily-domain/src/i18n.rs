@@ -217,6 +217,8 @@ pub struct UiStrings {
     pub mode_fly: &'static str,
     pub controls_legend: &'static str,
     pub btn_jump: &'static str,
+    pub btn_ascend: &'static str,
+    pub btn_descend: &'static str,
     pub btn_fly: &'static str,
     pub btn_walk: &'static str,
     pub lang_badge: &'static str,
@@ -238,8 +240,10 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Chód",
             mode_water: "Pływanie",
             mode_fly: "Swobodny lot",
-            controls_legend: "WASD ruch · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
+            controls_legend: "W/S ruch · A/D bokiem · Strzałki obrót · Spacja skok · F lot · M mapa · I opis · L język · H HUD",
             btn_jump: "Skok",
+            btn_ascend: "W górę",
+            btn_descend: "W dół",
             btn_fly: "Lot",
             btn_walk: "Chód",
             lang_badge: "PL | EN",
@@ -258,8 +262,10 @@ pub const fn ui_strings(lang: Language) -> UiStrings {
             mode_walk: "Ground Walk",
             mode_water: "Floating on Water",
             mode_fly: "Free-Fly",
-            controls_legend: "WASD move · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
+            controls_legend: "W/S move · A/D strafe · Arrows turn · Space jump · F fly · M map · I info · L lang · H HUD",
             btn_jump: "Jump",
+            btn_ascend: "Up",
+            btn_descend: "Down",
             btn_fly: "Fly",
             btn_walk: "Walk",
             lang_badge: "EN | PL",
@@ -336,6 +342,8 @@ mod tests {
             assert!(!s.mode_fly.is_empty());
             assert!(!s.controls_legend.is_empty());
             assert!(!s.btn_jump.is_empty());
+            assert!(!s.btn_ascend.is_empty());
+            assert!(!s.btn_descend.is_empty());
             assert!(!s.btn_fly.is_empty());
             assert!(!s.btn_walk.is_empty());
             assert!(!s.lang_badge.is_empty());
@@ -347,8 +355,14 @@ mod tests {
             assert!(!s.map_toggle_show.is_empty());
         }
         assert!(ui_strings(Language::Pl).controls_legend.contains("Spacja skok"));
+        assert!(ui_strings(Language::Pl).controls_legend.contains("A/D bokiem"));
+        assert!(ui_strings(Language::En).controls_legend.contains("A/D strafe"));
         assert_eq!(ui_strings(Language::Pl).btn_jump, "Skok");
         assert_eq!(ui_strings(Language::En).btn_jump, "Jump");
+        assert_eq!(ui_strings(Language::Pl).btn_ascend, "W górę");
+        assert_eq!(ui_strings(Language::En).btn_ascend, "Up");
+        assert_eq!(ui_strings(Language::Pl).btn_descend, "W dół");
+        assert_eq!(ui_strings(Language::En).btn_descend, "Down");
         assert_eq!(ui_strings(Language::Pl).mode_walk, "Chód");
         assert_eq!(ui_strings(Language::En).mode_walk, "Ground Walk");
     }

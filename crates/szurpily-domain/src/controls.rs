@@ -53,6 +53,428 @@ pub fn point_in_ui_rect(px: f32, py: f32, cx: f32, cy: f32, w: f32, h: f32) -> b
     (px - cx).abs() <= w * 0.5 && (py - cy).abs() <= h * 0.5
 }
 
+/// Physical keys that drive exploration. Arrow keys yaw; A/D strafe; W/S and arrow up/down move.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PhysicalKeys {
+    pub w: bool,
+    pub a: bool,
+    pub s: bool,
+    pub d: bool,
+    pub arrow_up: bool,
+    pub arrow_down: bool,
+    pub arrow_left: bool,
+    pub arrow_right: bool,
+    pub space: bool,
+    pub key_e: bool,
+    pub key_q: bool,
+    pub control: bool,
+    pub shift: bool,
+    pub space_just_pressed: bool,
+    pub f_just_pressed: bool,
+}
+
+/// On-screen buttons already resolved for this frame (strafe, not yaw).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VirtualAxes {
+    pub forward: bool,
+    pub backward: bool,
+    pub strafe_left: bool,
+    pub strafe_right: bool,
+    pub ascend: bool,
+    pub descend: bool,
+    pub jump_just_pressed: bool,
+    pub toggle_fly_just_pressed: bool,
+}
+
+/// Merges keyboard and virtual HUD axes. D-pad strafe never becomes yaw.
+pub fn build_explorer_input(keys: &PhysicalKeys, virtual_axes: &VirtualAxes) -> ExplorerInput {
+    ExplorerInput {
+        forward: keys.w || keys.arrow_up || virtual_axes.forward,
+        backward: keys.s || keys.arrow_down || virtual_axes.backward,
+        strafe_left: keys.a || virtual_axes.strafe_left,
+        strafe_right: keys.d || virtual_axes.strafe_right,
+        turn_left: keys.arrow_left,
+        turn_right: keys.arrow_right,
+        ascend: keys.space || keys.key_e || virtual_axes.ascend,
+        descend: keys.control || keys.key_q || virtual_axes.descend,
+        sprint: keys.shift,
+        jump_just_pressed: keys.space_just_pressed || virtual_axes.jump_just_pressed,
+        toggle_fly_just_pressed: keys.f_just_pressed || virtual_axes.toggle_fly_just_pressed,
+    }
+}
+
+/// On-screen control identity used by [`TouchOwnership`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchBinding {
+    Forward,
+    Backward,
+    StrafeLeft,
+    StrafeRight,
+    Jump,
+    Ascend,
+    Descend,
+    ToggleFly,
+    ToggleLanguage,
+    ToggleAreaInfo,
+    ToggleMinimap,
+}
+
+impl TouchBinding {
+    /// D-pad directions share one sliding finger. Everything else stays on its origin button.
+    pub const fn slides_across_dpad(self) -> bool {
+        matches!(
+            self,
+            Self::Forward | Self::Backward | Self::StrafeLeft | Self::StrafeRight
+        )
+    }
+
+    pub const fn is_strafe(self) -> bool {
+        matches!(self, Self::StrafeLeft | Self::StrafeRight)
+    }
+}
+
+const TOUCH_SLOTS: usize = 8;
+
+#[derive(Clone, Copy, Debug)]
+struct TouchSlot {
+    id: u64,
+    origin: TouchBinding,
+    current: Option<TouchBinding>,
+}
+
+/// Remembers which finger owns which control until release, cancel, or focus loss.
+#[derive(Clone, Debug)]
+pub struct TouchOwnership {
+    slots: [Option<TouchSlot>; TOUCH_SLOTS],
+}
+
+impl Default for TouchOwnership {
+    fn default() -> Self {
+        Self {
+            slots: [None; TOUCH_SLOTS],
+        }
+    }
+}
+
+impl TouchOwnership {
+    pub fn press(&mut self, id: u64, action: TouchBinding) {
+        if let Some(slot) = self.slots.iter_mut().flatten().find(|slot| slot.id == id) {
+            slot.origin = action;
+            slot.current = Some(action);
+            return;
+        }
+        if let Some(empty) = self.slots.iter_mut().find(|slot| slot.is_none()) {
+            *empty = Some(TouchSlot {
+                id,
+                origin: action,
+                current: Some(action),
+            });
+        }
+    }
+
+    /// Moves a captured finger. Sliding updates only inside the D-pad group.
+    pub fn slide(&mut self, id: u64, under_finger: Option<TouchBinding>) {
+        let Some(slot) = self.slots.iter_mut().flatten().find(|slot| slot.id == id) else {
+            return;
+        };
+        if slot.origin.slides_across_dpad() {
+            slot.current = under_finger.filter(|action| action.slides_across_dpad());
+        } else {
+            slot.current = under_finger.filter(|action| *action == slot.origin);
+        }
+    }
+
+    pub fn release(&mut self, id: u64) {
+        for slot in &mut self.slots {
+            if slot.is_some_and(|held| held.id == id) {
+                *slot = None;
+            }
+        }
+    }
+
+    /// Drops every capture (focus loss or a full cancel).
+    pub fn clear(&mut self) {
+        self.slots = [None; TOUCH_SLOTS];
+    }
+
+    pub fn held(&self, id: u64) -> Option<TouchBinding> {
+        self.slots
+            .iter()
+            .flatten()
+            .find(|slot| slot.id == id)
+            .and_then(|slot| slot.current)
+    }
+
+    pub fn contains(&self, id: u64) -> bool {
+        self.slots.iter().flatten().any(|slot| slot.id == id)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.slots.iter().all(Option::is_none)
+    }
+
+    pub fn for_each_held(&self, mut visit: impl FnMut(TouchBinding)) {
+        for slot in self.slots.iter().flatten() {
+            if let Some(action) = slot.current {
+                visit(action);
+            }
+        }
+    }
+}
+
+/// Sentinel id for the mouse pointer inside [`TouchOwnership`].
+pub const POINTER_MOUSE_ID: u64 = u64::MAX;
+
+/// Axis-aligned HUD footprint in viewport pixels (origin at the top-left).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HudRect {
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl HudRect {
+    pub const fn right(self) -> f32 {
+        self.left + self.width
+    }
+
+    pub const fn bottom(self) -> f32 {
+        self.top + self.height
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        if self.width <= 0.0 || self.height <= 0.0 || other.width <= 0.0 || other.height <= 0.0 {
+            return false;
+        }
+        let left = self.left.max(other.left);
+        let top = self.top.max(other.top);
+        let right = self.right().min(other.right());
+        let bottom = self.bottom().min(other.bottom());
+        right - left > 0.0 && bottom - top > 0.0
+    }
+
+    pub fn inside_viewport(self, viewport_w: f32, viewport_h: f32) -> bool {
+        if self.width <= 0.0 || self.height <= 0.0 {
+            return true;
+        }
+        self.left >= -0.01
+            && self.top >= -0.01
+            && self.right() <= viewport_w + 0.01
+            && self.bottom() <= viewport_h + 0.01
+    }
+}
+
+/// Sizes and footprints for the exploration HUD at one viewport.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResponsiveHudLayout {
+    pub compact: bool,
+    pub legend_visible: bool,
+    pub lore_starts_collapsed: bool,
+    pub minimap_starts_collapsed: bool,
+    pub margin: f32,
+    pub minimap_side_px: f32,
+    pub dpad_button_px: f32,
+    pub dpad_gap_px: f32,
+    pub action_width_px: f32,
+    pub action_height_px: f32,
+    pub action_gap_px: f32,
+    pub info: HudRect,
+    pub lore_header: HudRect,
+    pub lore_body_expanded: HudRect,
+    pub minimap_collapsed: HudRect,
+    pub minimap_expanded: HudRect,
+    pub dpad: HudRect,
+    pub actions_walk: HudRect,
+    pub actions_fly: HudRect,
+}
+
+/// `true` when the viewport is a short or narrow landscape phone/tablet.
+pub fn is_compact_viewport(viewport_w: f32, viewport_h: f32) -> bool {
+    viewport_h < 540.0 || viewport_w < 900.0
+}
+
+/// Ascend and Descend are on-screen only while free-flying. Descend stays hidden in ground walk.
+pub fn show_fly_vertical_buttons(free_fly: bool) -> (bool, bool) {
+    (free_fly, free_fly)
+}
+
+/// Pure layout for desktop (`1280×720+`) and short landscape phones.
+/// Footprints reserve the expanded minimap and the free-fly action stack so those states cannot overlap.
+pub fn compute_hud_layout(viewport_w: f32, viewport_h: f32) -> ResponsiveHudLayout {
+    let w = viewport_w.max(1.0);
+    let h = viewport_h.max(1.0);
+    let compact = is_compact_viewport(w, h);
+    let margin = if compact { 8.0 } else { 16.0 };
+    let col_gap = if compact { 6.0 } else { 8.0 };
+    let dpad_button_px = if !compact {
+        48.0
+    } else if h < 400.0 {
+        34.0
+    } else {
+        40.0
+    };
+    let dpad_gap_px = if compact { 4.0 } else { 6.0 };
+    let action_height_px = if !compact {
+        44.0
+    } else if h < 400.0 {
+        32.0
+    } else {
+        36.0
+    };
+    let action_width_px = if compact { 68.0 } else { 74.0 };
+    let action_gap_px = if compact { 4.0 } else { 8.0 };
+    let minimap_side_px = if compact {
+        let by_h = (h * 0.30).clamp(116.0, 148.0);
+        let by_w = ((w - 280.0) * 0.35).clamp(116.0, 148.0);
+        by_h.min(by_w)
+    } else {
+        216.0
+    };
+    let pad = if compact { 6.0 } else { 8.0 };
+    let header_h = if compact { 22.0 } else { 26.0 };
+    let map_gap = if compact { 4.0 } else { 6.0 };
+    let header_inner = if compact {
+        minimap_side_px.max(200.0)
+    } else {
+        minimap_side_px
+    };
+    let minimap_w = header_inner + pad * 2.0;
+    let minimap_expanded_h = pad + header_h + map_gap + minimap_side_px + pad;
+    let minimap_collapsed_h = pad + header_h + pad;
+    let minimap_left = w - margin - minimap_w;
+    let max_info_w = if compact { 360.0 } else { 485.0 };
+    let info_w = (w - margin * 3.0 - minimap_w).clamp(140.0, max_info_w);
+    let info_h = if compact { 48.0 } else { 74.0 };
+    let lore_header_h = if compact { 26.0 } else { 32.0 };
+    let dpad_span = dpad_button_px * 3.0 + dpad_gap_px * 2.0;
+    let dpad = HudRect {
+        left: margin,
+        top: h - margin - dpad_span,
+        width: dpad_span,
+        height: dpad_span,
+    };
+    let fly_h = action_height_px * 3.0 + action_gap_px * 2.0;
+    let walk_h = action_height_px * 2.0 + action_gap_px;
+    let actions_left = w - margin - action_width_px;
+    let actions_fly = HudRect {
+        left: actions_left,
+        top: h - margin - fly_h,
+        width: action_width_px,
+        height: fly_h,
+    };
+    let actions_walk = HudRect {
+        left: actions_left,
+        top: h - margin - walk_h,
+        width: action_width_px,
+        height: walk_h,
+    };
+    let info = HudRect {
+        left: margin,
+        top: margin,
+        width: info_w,
+        height: info_h,
+    };
+    let lore_header = HudRect {
+        left: margin,
+        top: info.bottom() + col_gap,
+        width: info_w,
+        height: lore_header_h,
+    };
+    let body_top = lore_header.bottom() + col_gap;
+    let body_avail = (dpad.top - 8.0 - body_top).max(0.0);
+    let lore_body_h = if compact {
+        body_avail.min(64.0)
+    } else {
+        body_avail.min(120.0)
+    };
+    ResponsiveHudLayout {
+        compact,
+        legend_visible: !compact,
+        lore_starts_collapsed: compact,
+        minimap_starts_collapsed: compact,
+        margin,
+        minimap_side_px,
+        dpad_button_px,
+        dpad_gap_px,
+        action_width_px,
+        action_height_px,
+        action_gap_px,
+        info,
+        lore_header,
+        lore_body_expanded: HudRect {
+            left: margin,
+            top: body_top,
+            width: info_w,
+            height: lore_body_h,
+        },
+        minimap_collapsed: HudRect {
+            left: minimap_left,
+            top: margin,
+            width: minimap_w,
+            height: minimap_collapsed_h,
+        },
+        minimap_expanded: HudRect {
+            left: minimap_left,
+            top: margin,
+            width: minimap_w,
+            height: minimap_expanded_h,
+        },
+        dpad,
+        actions_walk,
+        actions_fly,
+    }
+}
+
+/// `true` when every visible footprint sits inside the viewport and none overlap.
+pub fn hud_layout_is_clear(
+    layout: &ResponsiveHudLayout,
+    viewport_w: f32,
+    viewport_h: f32,
+    lore_expanded: bool,
+    minimap_expanded: bool,
+    free_fly: bool,
+) -> bool {
+    let regions = [
+        layout.info,
+        layout.lore_header,
+        if lore_expanded {
+            layout.lore_body_expanded
+        } else {
+            HudRect {
+                left: 0.0,
+                top: 0.0,
+                width: 0.0,
+                height: 0.0,
+            }
+        },
+        if minimap_expanded {
+            layout.minimap_expanded
+        } else {
+            layout.minimap_collapsed
+        },
+        layout.dpad,
+        if free_fly {
+            layout.actions_fly
+        } else {
+            layout.actions_walk
+        },
+    ];
+    for region in regions {
+        if !region.inside_viewport(viewport_w, viewport_h) {
+            return false;
+        }
+    }
+    for (index, region) in regions.iter().enumerate() {
+        for other in regions.iter().skip(index + 1) {
+            if region.overlaps(*other) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +540,208 @@ mod tests {
 
         assert!(point_in_ui_rect(100.0, 200.0, 100.0, 200.0, 48.0, 48.0));
         assert!(!point_in_ui_rect(130.0, 200.0, 100.0, 200.0, 48.0, 48.0));
+    }
+
+    #[test]
+    fn keyboard_wasd_strafes_and_arrows_yaw_or_move() {
+        let left = build_explorer_input(
+            &PhysicalKeys {
+                a: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        let steered = compute_steering(&left, 0.5);
+        assert!(left.strafe_left);
+        assert!(!left.turn_left);
+        assert_eq!(steered.strafe_axis, -1.0);
+        assert_eq!(steered.yaw_delta_rad, 0.0);
+
+        let right = build_explorer_input(
+            &PhysicalKeys {
+                d: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        assert!(right.strafe_right);
+        assert_eq!(compute_steering(&right, 0.5).yaw_delta_rad, 0.0);
+
+        let yaw_left = build_explorer_input(
+            &PhysicalKeys {
+                arrow_left: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        let yaw = compute_steering(&yaw_left, 0.5);
+        assert!(yaw_left.turn_left);
+        assert!(!yaw_left.strafe_left);
+        assert!(yaw.yaw_delta_rad > 0.9);
+        assert_eq!(yaw.strafe_axis, 0.0);
+
+        let yaw_right = build_explorer_input(
+            &PhysicalKeys {
+                arrow_right: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        assert!(compute_steering(&yaw_right, 0.5).yaw_delta_rad < -0.9);
+
+        let forward = build_explorer_input(
+            &PhysicalKeys {
+                w: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        let arrow_forward = build_explorer_input(
+            &PhysicalKeys {
+                arrow_up: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        assert_eq!(compute_steering(&forward, 0.1).forward_axis, 1.0);
+        assert_eq!(compute_steering(&arrow_forward, 0.1).forward_axis, 1.0);
+        assert_eq!(compute_steering(&arrow_forward, 0.1).yaw_delta_rad, 0.0);
+
+        let back = build_explorer_input(
+            &PhysicalKeys {
+                s: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        let arrow_back = build_explorer_input(
+            &PhysicalKeys {
+                arrow_down: true,
+                ..Default::default()
+            },
+            &VirtualAxes::default(),
+        );
+        assert_eq!(compute_steering(&back, 0.1).forward_axis, -1.0);
+        assert_eq!(compute_steering(&arrow_back, 0.1).forward_axis, -1.0);
+    }
+
+    #[test]
+    fn on_screen_dpad_chevrons_strafe_instead_of_yaw() {
+        assert!(TouchBinding::StrafeLeft.is_strafe());
+        assert!(TouchBinding::StrafeRight.is_strafe());
+        assert!(TouchBinding::StrafeLeft.slides_across_dpad());
+        assert!(!TouchBinding::Jump.slides_across_dpad());
+
+        let from_dpad = build_explorer_input(
+            &PhysicalKeys::default(),
+            &VirtualAxes {
+                strafe_left: true,
+                strafe_right: false,
+                ..Default::default()
+            },
+        );
+        let steered = compute_steering(&from_dpad, 0.5);
+        assert!(from_dpad.strafe_left);
+        assert!(!from_dpad.turn_left);
+        assert_eq!(steered.strafe_axis, -1.0);
+        assert_eq!(steered.yaw_delta_rad, 0.0);
+
+        let right = build_explorer_input(
+            &PhysicalKeys::default(),
+            &VirtualAxes {
+                strafe_right: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(compute_steering(&right, 0.5).strafe_axis, 1.0);
+        assert_eq!(compute_steering(&right, 0.5).yaw_delta_rad, 0.0);
+    }
+
+    #[test]
+    fn touch_ownership_slides_dpad_and_locks_jump_descend_and_toggles() {
+        let mut own = TouchOwnership::default();
+        own.press(1, TouchBinding::Forward);
+        own.slide(1, Some(TouchBinding::StrafeRight));
+        assert_eq!(own.held(1), Some(TouchBinding::StrafeRight));
+        own.slide(1, Some(TouchBinding::Jump));
+        assert_eq!(own.held(1), None, "a D-pad finger must not adopt Jump");
+
+        own.press(2, TouchBinding::Jump);
+        own.slide(2, Some(TouchBinding::StrafeLeft));
+        assert_eq!(own.held(2), None);
+        own.slide(2, Some(TouchBinding::Jump));
+        assert_eq!(own.held(2), Some(TouchBinding::Jump));
+
+        own.press(3, TouchBinding::Descend);
+        own.slide(3, Some(TouchBinding::Ascend));
+        assert_eq!(own.held(3), None);
+        own.slide(3, Some(TouchBinding::Descend));
+        assert_eq!(own.held(3), Some(TouchBinding::Descend));
+
+        own.press(4, TouchBinding::ToggleFly);
+        own.slide(4, Some(TouchBinding::ToggleMinimap));
+        assert_eq!(own.held(4), None);
+        own.slide(4, Some(TouchBinding::ToggleFly));
+        assert_eq!(own.held(4), Some(TouchBinding::ToggleFly));
+
+        own.release(2);
+        assert_eq!(own.held(2), None);
+        assert!(own.contains(4));
+
+        own.clear();
+        assert!(own.is_empty());
+        assert_eq!(own.held(1), None);
+        assert!(!own.contains(3));
+    }
+
+    #[test]
+    fn touch_cancel_clears_one_capture_and_focus_loss_clears_all() {
+        let mut own = TouchOwnership::default();
+        own.press(7, TouchBinding::StrafeLeft);
+        own.press(8, TouchBinding::Backward);
+        own.release(7);
+        assert!(!own.contains(7));
+        assert_eq!(own.held(8), Some(TouchBinding::Backward));
+        own.clear();
+        assert!(own.is_empty());
+    }
+
+    #[test]
+    fn compact_and_desktop_layouts_do_not_overlap_when_minimap_and_fly_are_open() {
+        let sizes = [
+            (1280.0, 720.0),
+            (667.0, 375.0),
+            (844.0, 390.0),
+            (915.0, 412.0),
+        ];
+        for (w, h) in sizes {
+            let layout = compute_hud_layout(w, h);
+            let compact = is_compact_viewport(w, h);
+            assert_eq!(layout.compact, compact);
+            assert_eq!(layout.legend_visible, !compact);
+            assert_eq!(layout.lore_starts_collapsed, compact);
+            assert_eq!(layout.minimap_starts_collapsed, compact);
+            if compact {
+                assert!(
+                    (116.0..=148.0).contains(&layout.minimap_side_px),
+                    "minimap {} at {w}x{h}",
+                    layout.minimap_side_px
+                );
+            }
+            let (show_up, show_down) = show_fly_vertical_buttons(true);
+            assert!(show_up && show_down);
+            let (walk_up, walk_down) = show_fly_vertical_buttons(false);
+            assert!(!walk_up && !walk_down);
+            for lore in [false, true] {
+                for map in [false, true] {
+                    for fly in [false, true] {
+                        assert!(
+                            hud_layout_is_clear(&layout, w, h, lore, map, fly),
+                            "overlap at {w}x{h} lore={lore} map={map} fly={fly}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

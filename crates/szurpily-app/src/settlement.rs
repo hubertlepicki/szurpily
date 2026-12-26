@@ -296,28 +296,28 @@ fn spawn_yard(
         }
     }
 
-    if let Some(hay_pt) = yard.haystack {
-        if !sampler.is_water(hay_pt) {
-            spawn_haystack(commands, meshes, mats, sampler, hay_pt, 1.55, 2.65);
-        }
+    if let Some(hay_pt) = yard.haystack
+        && !sampler.is_water(hay_pt)
+    {
+        spawn_haystack(commands, meshes, mats, sampler, hay_pt, 1.55, 2.65);
     }
-    if let Some((wood_pt, yaw)) = yard.woodpile {
-        if !sampler.is_water(wood_pt) {
-            spawn_woodpile(commands, meshes, mats, sampler, wood_pt, yaw);
-        }
+    if let Some((wood_pt, yaw)) = yard.woodpile
+        && !sampler.is_water(wood_pt)
+    {
+        spawn_woodpile(commands, meshes, mats, sampler, wood_pt, yaw);
     }
-    if let Some((garden_pt, yaw)) = yard.garden_plot {
-        if !sampler.is_water(garden_pt) {
-            spawn_vegetable_plot(
-                commands,
-                meshes,
-                mats,
-                tilled_soil_mat,
-                sampler,
-                garden_pt,
-                yaw,
-            );
-        }
+    if let Some((garden_pt, yaw)) = yard.garden_plot
+        && !sampler.is_water(garden_pt)
+    {
+        spawn_vegetable_plot(
+            commands,
+            meshes,
+            mats,
+            tilled_soil_mat,
+            sampler,
+            garden_pt,
+            yaw,
+        );
     }
 }
 
@@ -900,7 +900,7 @@ fn spawn_crop_field(
         let edge_v = (v.min(1.0 - v) * 6.0).clamp(0.0, 1.0);
         let edge = edge_u * edge_v;
         // True alternating ploughed furrow crest/trough at every integer row (avoids sin(r*PI)==0)
-        let furrow = if r % 2 == 0 { 0.10 } else { -0.05 } * edge;
+        let furrow = if r.is_multiple_of(2) { 0.10 } else { -0.05 } * edge;
         let lift = -0.10 + 0.24 * edge + furrow;
         Vec3::from_array(map_height_to_world(pt, sampler.world_y(pt) + lift).to_array())
     };
@@ -914,7 +914,7 @@ fn spawn_crop_field(
         let edge_u = (u.min(1.0 - u) * 5.0).clamp(0.0, 1.0);
         let edge_v = (v.min(1.0 - v) * 5.0).clamp(0.0, 1.0);
         let edge = edge_u * edge_v;
-        let ridge = if r % 2 == 0 { 0.18 } else { 0.02 } * edge;
+        let ridge = if r.is_multiple_of(2) { 0.18 } else { 0.02 } * edge;
         let lift = -0.06 + 0.30 * edge + ridge;
         Vec3::from_array(map_height_to_world(pt, sampler.world_y(pt) + lift).to_array())
     };
