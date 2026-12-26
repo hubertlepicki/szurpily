@@ -65,7 +65,7 @@ fn fragment(
     out.color = apply_pbr_lighting(pbr_input);
 
     // Subtle warm golden backlit subsurface glow on upper grass tips
-    let sun_dir = normalize(vec3<f32>(0.74, -0.34, -0.58));
+    let sun_dir = normalize(vec3<f32>(0.66, -0.48, -0.57));
     let view_dir = normalize(pbr_input.V);
     let back_scatter = pow(clamp(dot(view_dir, sun_dir), 0.0, 1.0), 3.0);
     out.color = vec4<f32>(

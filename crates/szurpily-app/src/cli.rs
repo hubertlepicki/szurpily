@@ -163,6 +163,8 @@ pub fn resolve_capture_jobs(mode: &RunMode) -> Result<Vec<(CameraPreset, PathBuf
                 Ok(vec![(waterfront_pier_preset(), output_path.clone())])
             } else if preset_id == "smithy-closeup" {
                 Ok(vec![(smithy_closeup_preset(), output_path.clone())])
+            } else if preset_id == "wsw-sun-sky" {
+                Ok(vec![(wsw_sun_sky_preset(), output_path.clone())])
             } else if let Some(preset) = find_preset(preset_id) {
                 Ok(vec![(*preset, output_path.clone())])
             } else {
@@ -225,6 +227,19 @@ pub fn arch_showcase_preset() -> CameraPreset {
         target_map: szurpily_domain::coordinates::MapPoint::new(-106.0, -1.0),
         target_height_above_datum_m: 21.8,
         fov_degrees: 52.0,
+    }
+}
+
+pub fn wsw_sun_sky_preset() -> CameraPreset {
+    CameraPreset {
+        id: "wsw-sun-sky",
+        filename: "wsw-sun-sky.png",
+        label: "WSW Afternoon Sun & Baltic Sky Gradient",
+        eye_map: szurpily_domain::coordinates::MapPoint::new(115.0, 285.0),
+        eye_height_above_datum_m: 56.0,
+        target_map: szurpily_domain::coordinates::MapPoint::new(48.7, 227.7),
+        target_height_above_datum_m: 70.0,
+        fov_degrees: 58.0,
     }
 }
 
@@ -296,6 +311,17 @@ mod tests {
         .unwrap();
         let smithy_jobs = resolve_capture_jobs(&smithy_cfg.mode).unwrap();
         assert_eq!(smithy_jobs[0].0.id, "smithy-closeup");
+
+        let sun_cfg = parse_args([
+            "szurpily-app",
+            "--capture-preset",
+            "wsw-sun-sky",
+            "--out",
+            "qa_output/wsw-sun-sky.png",
+        ])
+        .unwrap();
+        let sun_jobs = resolve_capture_jobs(&sun_cfg.mode).unwrap();
+        assert_eq!(sun_jobs[0].0.id, "wsw-sun-sky");
     }
 
     #[test]

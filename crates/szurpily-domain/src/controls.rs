@@ -135,7 +135,7 @@ impl TouchBinding {
 
 const TOUCH_SLOTS: usize = 8;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TouchSlot {
     id: u64,
     origin: TouchBinding,
@@ -143,7 +143,7 @@ struct TouchSlot {
 }
 
 /// Remembers which finger owns which control until release, cancel, or focus loss.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TouchOwnership {
     slots: [Option<TouchSlot>; TOUCH_SLOTS],
 }
@@ -195,6 +195,17 @@ impl TouchOwnership {
     /// Drops every capture (focus loss or a full cancel).
     pub fn clear(&mut self) {
         self.slots = [None; TOUCH_SLOTS];
+    }
+
+    /// Retains only slots whose pointer ID satisfies `keep` (used to prune released touches).
+    pub fn retain_ids(&mut self, mut keep: impl FnMut(u64) -> bool) {
+        for slot in &mut self.slots {
+            if let Some(held) = *slot
+                && !keep(held.id)
+            {
+                *slot = None;
+            }
+        }
     }
 
     pub fn held(&self, id: u64) -> Option<TouchBinding> {
@@ -989,5 +1000,59 @@ mod tests {
         );
         assert!(!rejected.state.engaged);
         assert!(rejected.request_unlock);
+    }
+
+    #[test]
+    fn single_frame_touch_tap_and_fast_mouse_click_fire_once_without_sticking_or_locking() {
+        let mut own = TouchOwnership::default();
+        let mut prev_fly = false;
+
+        // Frame 1: fast touch tap starts and ends in the same frame.
+        // Press happens before activation readout; release & stale-id prune happen after readout.
+        own.press(42, TouchBinding::ToggleFly);
+        let mut fly_held = false;
+        own.for_each_held(|b| {
+            if b == TouchBinding::ToggleFly {
+                fly_held = true;
+            }
+        });
+        assert!(rising_edge(prev_fly, fly_held));
+        prev_fly = fly_held;
+        own.release(42);
+        own.retain_ids(|id| id == POINTER_MOUSE_ID);
+        assert!(!own.contains(42), "single-frame touch tap must not stick");
+
+        // Frame 2: idle frame sees button released cleanly.
+        let mut fly_held_next = false;
+        own.for_each_held(|b| {
+            if b == TouchBinding::ToggleFly {
+                fly_held_next = true;
+            }
+        });
+        assert!(!fly_held_next);
+        assert!(!rising_edge(prev_fly, fly_held_next));
+
+        // Fast mouse click (just_pressed && !mouse_down in same frame) must capture UI for this frame
+        // so pointer lock does not engage, then release before the next frame.
+        own.press(POINTER_MOUSE_ID, TouchBinding::ToggleMinimap);
+        let captured_by_ui = own.contains(POINTER_MOUSE_ID);
+        assert!(captured_by_ui);
+        let lock_step = step_pointer_lock(
+            PointerLockState::default(),
+            PointerLockInput {
+                viewport_mouse_click: !captured_by_ui,
+                ..focused_mouse()
+            },
+        );
+        assert!(!lock_step.request_lock, "fast HUD click must not leak into pointer lock");
+        own.release(POINTER_MOUSE_ID);
+        assert!(own.is_empty());
+
+        // Stale non-mouse touch missing from active touches is pruned while active mouse capture stays.
+        own.press(POINTER_MOUSE_ID, TouchBinding::Forward);
+        own.press(99, TouchBinding::Jump);
+        own.retain_ids(|id| id == POINTER_MOUSE_ID);
+        assert!(own.contains(POINTER_MOUSE_ID));
+        assert!(!own.contains(99));
     }
 }

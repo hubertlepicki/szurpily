@@ -113,7 +113,7 @@ pub fn spawn_camera_components(
             ..default()
         },
         AtmosphereEnvironmentMapLight {
-            intensity: 1.5,
+            intensity: 2.2,
             ..default()
         },
         DistanceFog {
@@ -197,11 +197,15 @@ pub struct ExplorerInputParams<'w> {
 #[derive(Resource, Default)]
 pub struct PointerLockReleaseRequest(pub bool);
 
+/// Persistent suppression flag while a dialogue or modal UI is open (prevents pointer lock re-engagement).
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerLockSuppressed(pub bool);
+
 #[derive(Resource, Default)]
 struct PointerLockResource(PointerLockState);
 
 /// Captured-look yaw/pitch delta for this frame, already spike-guarded.
-#[derive(Resource, Default)]
+#[derive(Resource, Default, PartialEq)]
 pub struct PointerLookFrame {
     pub captured: bool,
     pub yaw_delta: f32,
@@ -215,6 +219,7 @@ pub(crate) struct PointerLockParams<'w, 's> {
     mouse_motion: Res<'w, AccumulatedMouseMotion>,
     touches: Res<'w, Touches>,
     virtual_controls: Res<'w, VirtualControlsState>,
+    suppressed: Res<'w, PointerLockSuppressed>,
     pointer: ResMut<'w, PointerLockResource>,
     release: ResMut<'w, PointerLockReleaseRequest>,
     look: ResMut<'w, PointerLookFrame>,
@@ -256,7 +261,22 @@ fn apply_cursor_grab(cursor: &mut CursorOptions, locked: bool) {
 pub fn init_pointer_lock(mut commands: Commands) {
     commands.insert_resource(PointerLockResource::default());
     commands.insert_resource(PointerLockReleaseRequest::default());
+    commands.insert_resource(PointerLockSuppressed::default());
     commands.insert_resource(PointerLookFrame::default());
+}
+
+fn web_modal_open() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.document_element())
+            .is_some_and(|root| root.get_attribute("data-modal-open").as_deref() == Some("1"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
 }
 
 /// Engages FPS pointer lock from a viewport click and releases it on Esc, focus loss, or a dialogue request.
@@ -267,7 +287,9 @@ pub fn sync_pointer_lock(mut params: PointerLockParams) {
         .map(|(window, cursor)| (cursor.grab_mode, window.focused))
         .unwrap_or((CursorGrabMode::None, true));
     let release_requested = params.release.0;
-    params.release.0 = false;
+    if release_requested {
+        params.release.0 = false;
+    }
     let from_touch = params.touches.iter_just_pressed().next().is_some();
     let step = step_pointer_lock(
         params.pointer.0,
@@ -277,12 +299,12 @@ pub fn sync_pointer_lock(mut params: PointerLockParams) {
             from_touch,
             esc: params.keys.just_pressed(KeyCode::Escape),
             focused,
-            modal_or_dialogue: false,
+            modal_or_dialogue: params.suppressed.0 || web_modal_open(),
             release_requested,
             actual_locked: platform_pointer_locked(grab_mode),
         },
     );
-    params.pointer.0 = step.state;
+    let mut next_pointer = step.state;
     if let Ok((_, mut cursor)) = params.windows.single_mut() {
         if step.request_lock {
             apply_cursor_grab(&mut cursor, true);
@@ -293,16 +315,21 @@ pub fn sync_pointer_lock(mut params: PointerLockParams) {
     let mut yaw_delta = 0.0;
     let mut pitch_delta = 0.0;
     if let Some((dx, dy)) = take_pointer_look_delta(
-        &mut params.pointer.0,
+        &mut next_pointer,
         params.mouse_motion.delta.x,
         params.mouse_motion.delta.y,
     ) {
         yaw_delta = -dx * 0.003;
         pitch_delta = -dy * 0.003;
     }
-    params.look.captured = step.captured_look;
-    params.look.yaw_delta = yaw_delta;
-    params.look.pitch_delta = pitch_delta;
+    if params.pointer.0 != next_pointer {
+        params.pointer.0 = next_pointer;
+    }
+    params.look.set_if_neq(PointerLookFrame {
+        captured: step.captured_look,
+        yaw_delta,
+        pitch_delta,
+    });
 }
 
 /// Desktop F11 toggles borderless fullscreen. Absent on wasm32 so the window query is not unused.
@@ -631,5 +658,70 @@ pub fn explorer_camera_control(
             controller.vertical_vel = 0.0;
             controller.grounded = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup_pointer_lock_world() -> (World, Schedule) {
+        let mut world = World::new();
+        world.insert_resource(ButtonInput::<KeyCode>::default());
+        world.insert_resource(ButtonInput::<MouseButton>::default());
+        world.insert_resource(AccumulatedMouseMotion::default());
+        world.insert_resource(Touches::default());
+        world.insert_resource(VirtualControlsState::default());
+        world.insert_resource(PointerLockResource::default());
+        world.insert_resource(PointerLockReleaseRequest::default());
+        world.insert_resource(PointerLockSuppressed::default());
+        world.insert_resource(PointerLookFrame::default());
+        world.spawn((
+            Window {
+                focused: true,
+                ..default()
+            },
+            CursorOptions::default(),
+            PrimaryWindow,
+        ));
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_pointer_lock);
+        (world, schedule)
+    }
+
+    #[test]
+    fn suppressed_flag_blocks_pointer_lock_and_idle_frames_do_not_trigger_change_detection() {
+        let (mut world, mut schedule) = setup_pointer_lock_world();
+
+        // Warm up initial tick, then clear change ticks so next idle frame must not mutate anything.
+        schedule.run(&mut world);
+        world.clear_trackers();
+        schedule.run(&mut world);
+
+        assert!(
+            !world.is_resource_changed::<PointerLockReleaseRequest>(),
+            "idle frame must not mark PointerLockReleaseRequest changed"
+        );
+        assert!(
+            !world.is_resource_changed::<PointerLockResource>(),
+            "idle frame must not mark PointerLockResource changed"
+        );
+        assert!(
+            !world.is_resource_changed::<PointerLookFrame>(),
+            "idle frame must not mark PointerLookFrame changed"
+        );
+
+        // Suppressing pointer lock (e.g. dialogue open) prevents a viewport click from locking.
+        world.resource_mut::<PointerLockSuppressed>().0 = true;
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        schedule.run(&mut world);
+        assert!(!world.resource::<PointerLockResource>().0.engaged);
+        let cursor = world
+            .query_filtered::<&CursorOptions, With<PrimaryWindow>>()
+            .single(&world)
+            .unwrap();
+        assert_eq!(cursor.grab_mode, CursorGrabMode::None);
     }
 }

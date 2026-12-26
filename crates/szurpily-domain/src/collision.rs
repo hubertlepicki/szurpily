@@ -20,6 +20,11 @@ pub const OUTER_MESH_CELL_M: f32 = 32.0;
 /// Gatehouse beam soffit above local ground, matching the spawned lintel.
 const GATE_LINTEL_BOTTOM_M: f32 = 4.1;
 const GATE_LINTEL_TOP_M: f32 = 6.4;
+/// Majdan and outpost watchtowers (`spawn_watchtower_beacon`) reach 8.6 m eave + 1.9 m apex.
+const WATCHTOWER_SPIRE_HEIGHT_M: f32 = 10.5;
+/// Dwelling thatch roof eave overhangs in `spawn_log_dwelling`.
+const DWELLING_EAVE_X_M: f32 = 0.72;
+const DWELLING_EAVE_Z_M: f32 = 0.78;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ObbCollider {
@@ -89,22 +94,45 @@ impl WorldColliders {
             };
             obbs.push(obb);
             let seat = compute_foundation_seat(sampler, b.center, spec, b.yaw_rad);
-            fly_boxes.push(FlyBox {
-                obb,
-                bottom_y: seat.min_ground_y - 1.5,
-                top_y: seat.floor_y + spec.ridge_height_m,
-            });
+            if b.kind == BuildingKind::Watchtower {
+                let tower_gy = sampler.world_y(b.center);
+                push_watchtower_fly_boxes(&mut fly_boxes, b.center, tower_gy);
+            } else {
+                fly_boxes.push(FlyBox {
+                    obb,
+                    bottom_y: seat.min_ground_y - 1.5,
+                    top_y: seat.floor_y + spec.ridge_height_m,
+                });
+                if matches!(
+                    b.kind,
+                    BuildingKind::LogHouse | BuildingKind::NobleHall | BuildingKind::GarrisonHall
+                ) {
+                    fly_boxes.push(FlyBox {
+                        obb: ObbCollider {
+                            center: b.center,
+                            half_w: spec.width_m * 0.5 + DWELLING_EAVE_X_M,
+                            half_d: spec.depth_m * 0.5 + DWELLING_EAVE_Z_M,
+                            cos_yaw,
+                            sin_yaw,
+                        },
+                        bottom_y: seat.floor_y + spec.wall_height_m - 0.35,
+                        top_y: seat.floor_y + spec.ridge_height_m + 0.55,
+                    });
+                }
+            }
         }
 
         // 2. Hillfort majdan garrison halls & central watchtower
         let hall_spec = BuildingKind::GarrisonHall.spec();
         for h in &hillfort.majdan_halls {
+            let cos_yaw = h.yaw_rad.cos();
+            let sin_yaw = h.yaw_rad.sin();
             let obb = ObbCollider {
                 center: h.center,
                 half_w: hall_spec.width_m * 0.5,
                 half_d: hall_spec.depth_m * 0.5,
-                cos_yaw: h.yaw_rad.cos(),
-                sin_yaw: h.yaw_rad.sin(),
+                cos_yaw,
+                sin_yaw,
             };
             obbs.push(obb);
             let seat = compute_foundation_seat(sampler, h.center, hall_spec, h.yaw_rad);
@@ -112,6 +140,17 @@ impl WorldColliders {
                 obb,
                 bottom_y: seat.min_ground_y - 1.5,
                 top_y: seat.floor_y + hall_spec.ridge_height_m,
+            });
+            fly_boxes.push(FlyBox {
+                obb: ObbCollider {
+                    center: h.center,
+                    half_w: hall_spec.width_m * 0.5 + DWELLING_EAVE_X_M,
+                    half_d: hall_spec.depth_m * 0.5 + DWELLING_EAVE_Z_M,
+                    cos_yaw,
+                    sin_yaw,
+                },
+                bottom_y: seat.floor_y + hall_spec.wall_height_m - 0.35,
+                top_y: seat.floor_y + hall_spec.ridge_height_m + 0.55,
             });
         }
         let tower = ObbCollider {
@@ -123,11 +162,7 @@ impl WorldColliders {
         };
         obbs.push(tower);
         let tower_gy = sampler.world_y(hillfort.majdan_watchtower);
-        fly_boxes.push(FlyBox {
-            obb: tower,
-            bottom_y: tower_gy - 1.5,
-            top_y: tower_gy + BuildingKind::Watchtower.spec().ridge_height_m,
-        });
+        push_watchtower_fly_boxes(&mut fly_boxes, hillfort.majdan_watchtower, tower_gy);
 
         // 3. Flanking bastion towers of all gatehouses (leaving the central gate passage open!)
         let all_gates = hillfort
@@ -139,6 +174,7 @@ impl WorldColliders {
             let tower_w = 2.8_f32;
             let c = gate.yaw_rad.cos();
             let s = gate.yaw_rad.sin();
+            let gate_gy = sampler.world_y(gate.center);
             for side in [-1.0_f32, 1.0] {
                 let lx = side * (half_pass + tower_w * 0.5);
                 // Matches Bevy Quat::from_rotation_y(yaw): world_x = lx*c, world_z = -lx*s => north = +lx*s
@@ -159,24 +195,35 @@ impl WorldColliders {
                 } else {
                     gate.right_height_m
                 };
-                let gy = sampler.world_y(tower_center);
+                let tower_gy = sampler.world_y(tower_center);
                 fly_boxes.push(FlyBox {
                     obb,
-                    bottom_y: gy - 2.0,
-                    top_y: gy + height + 3.2,
+                    bottom_y: gate_gy.min(tower_gy) - 2.4,
+                    top_y: gate_gy + height + 3.2,
+                });
+                // Overhanging fighting gallery + pyramidal shingled roof eaves (+0.85 m on each side)
+                fly_boxes.push(FlyBox {
+                    obb: ObbCollider {
+                        center: tower_center,
+                        half_w: tower_w * 0.5 + 0.85,
+                        half_d: gate.tower_depth_m * 0.5 + 0.85,
+                        cos_yaw: c,
+                        sin_yaw: s,
+                    },
+                    bottom_y: gate_gy + height - 0.15,
+                    top_y: gate_gy + height + 3.2,
                 });
             }
-            let gy = sampler.world_y(gate.center);
             fly_boxes.push(FlyBox {
                 obb: ObbCollider {
                     center: gate.center,
                     half_w: half_pass,
-                    half_d: gate.tower_depth_m * 0.5,
+                    half_d: gate.tower_depth_m * 0.5 + 0.4,
                     cos_yaw: c,
                     sin_yaw: s,
                 },
-                bottom_y: gy + GATE_LINTEL_BOTTOM_M,
-                top_y: gy + GATE_LINTEL_TOP_M,
+                bottom_y: gate_gy + GATE_LINTEL_BOTTOM_M,
+                top_y: gate_gy + GATE_LINTEL_TOP_M,
             });
         }
 
@@ -217,22 +264,41 @@ impl WorldColliders {
                 });
             }
             if let Some((wp, yaw)) = yard.woodpile {
-                obbs.push(ObbCollider {
+                let obb = ObbCollider {
                     center: wp,
                     half_w: 1.15,
                     half_d: 0.70,
                     cos_yaw: yaw.cos(),
                     sin_yaw: yaw.sin(),
+                };
+                obbs.push(obb);
+                let gy = sampler.world_y(wp);
+                fly_boxes.push(FlyBox {
+                    obb,
+                    bottom_y: gy - 0.3,
+                    top_y: gy + 0.95,
                 });
             }
         }
         for hive in &settlement.beehives {
-            obbs.push(ObbCollider {
+            let (half_w, half_d, top_h) = if hive.is_horizontal {
+                (0.78, 0.39, 1.1)
+            } else {
+                (0.48, 0.44, 1.6)
+            };
+            let obb = ObbCollider {
                 center: hive.center,
-                half_w: 0.38,
-                half_d: 0.38,
-                cos_yaw: 1.0,
-                sin_yaw: 0.0,
+                half_w,
+                half_d,
+                cos_yaw: hive.yaw_rad.cos(),
+                sin_yaw: hive.yaw_rad.sin(),
+            };
+            obbs.push(obb);
+            let gy = sampler.world_y(hive.center);
+            fly_boxes.push(FlyBox {
+                obb,
+                bottom_y: gy - 0.3,
+                top_y: gy + top_h,
             });
         }
 
@@ -430,95 +496,177 @@ impl WorldColliders {
         let end_y = desired_world.y.clamp(-20.0, FLY_MAX_ALTITUDE_M);
         let start_e = old_map.east_m.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
         let start_n = old_map.north_m.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
+        let start_y = old_world.y.clamp(-20.0, FLY_MAX_ALTITUDE_M);
         let dist = (end_e - start_e)
             .hypot(end_n - start_n)
-            .hypot(end_y - old_world.y);
+            .hypot(end_y - start_y);
         let substeps = ((dist / 0.22).ceil() as usize).clamp(1, 64);
+        let step_e = (end_e - start_e) / substeps as f32;
+        let step_n = (end_n - start_n) / substeps as f32;
+        let step_y = (end_y - start_y) / substeps as f32;
         let mut cur_e = start_e;
         let mut cur_n = start_n;
-        let mut cur_y = old_world.y.clamp(-20.0, FLY_MAX_ALTITUDE_M);
+        let mut cur_y = start_y;
 
-        for step in 1..=substeps {
-            let t = step as f32 / substeps as f32;
-            let mut next_e = start_e + (end_e - start_e) * t;
-            let mut next_n = start_n + (end_n - start_n) * t;
-            let mut next_y = old_world.y + (end_y - old_world.y) * t;
-            for _ in 0..5 {
-                let floor = flight_floor_y(sampler, MapPoint::new(next_e, next_n));
-                if next_y < floor {
-                    next_y = floor;
-                }
-                if next_y > FLY_MAX_ALTITUDE_M {
-                    next_y = FLY_MAX_ALTITUDE_M;
-                }
-                let mut pushed = false;
-                for solid in &self.fly_boxes {
-                    let pt = MapPoint::new(next_e, next_n);
-                    if obb_penetration(pt, &solid.obb, radius_m).is_none() {
-                        continue;
-                    }
-                    let low = solid.bottom_y - radius_m;
-                    let high = solid.top_y + radius_m;
-                    if cur_y <= low + 0.04 && next_y > low {
-                        next_y = low;
-                    } else if cur_y >= high - 0.04 && next_y < high {
-                        next_y = high;
-                    } else if next_y > low
-                        && next_y < high
-                        && let Some((pe, pn)) = obb_penetration(pt, &solid.obb, radius_m)
-                    {
-                        next_e += pe;
-                        next_n += pn;
-                        pushed = true;
-                    }
-                }
-                if !pushed {
-                    break;
-                }
-            }
-            next_e = next_e.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
-            next_n = next_n.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
-            let floor = flight_floor_y(sampler, MapPoint::new(next_e, next_n));
-            if next_y < floor {
-                next_y = floor;
-            }
-            let crossed = self.crossed_fly_wall(
-                WorldPoint::new(cur_e, cur_y, -cur_n),
-                WorldPoint::new(next_e, next_y, -next_n),
+        for _ in 0..substeps {
+            let clamped_dy = if step_y > 0.0 {
+                (cur_y + step_y).min(end_y) - cur_y
+            } else if step_y < 0.0 {
+                (cur_y + step_y).max(end_y) - cur_y
+            } else {
+                0.0
+            };
+            if let Some((ne, nn, ny)) = self.try_fly_substep(
+                sampler,
+                (cur_e, cur_n, cur_y),
+                (step_e, step_n, clamped_dy),
                 radius_m,
-            );
-            if !crossed && !self.fly_blocked(sampler, next_e, next_n, next_y, radius_m) {
-                cur_e = next_e;
-                cur_n = next_n;
-                cur_y = next_y;
+            ) {
+                cur_e = ne;
+                cur_n = nn;
+                cur_y = ny;
+                continue;
+            }
+            // Fall back to independent horizontal and vertical sliding axes so diagonal impacts
+            // against walls, roofs, or lintels preserve tangential motion without tunneling.
+            if (step_e != 0.0 || step_n != 0.0)
+                && let Some((ne, nn, ny)) = self.try_fly_substep(
+                    sampler,
+                    (cur_e, cur_n, cur_y),
+                    (step_e, step_n, 0.0),
+                    radius_m,
+                )
+            {
+                cur_e = ne;
+                cur_n = nn;
+                cur_y = ny;
+            } else {
+                if step_e != 0.0
+                    && let Some((ne, nn, ny)) = self.try_fly_substep(
+                        sampler,
+                        (cur_e, cur_n, cur_y),
+                        (step_e, 0.0, 0.0),
+                        radius_m,
+                    )
+                {
+                    cur_e = ne;
+                    cur_n = nn;
+                    cur_y = ny;
+                }
+                if step_n != 0.0
+                    && let Some((ne, nn, ny)) = self.try_fly_substep(
+                        sampler,
+                        (cur_e, cur_n, cur_y),
+                        (0.0, step_n, 0.0),
+                        radius_m,
+                    )
+                {
+                    cur_e = ne;
+                    cur_n = nn;
+                    cur_y = ny;
+                }
+            }
+            if clamped_dy != 0.0
+                && let Some((ne, nn, ny)) = self.try_fly_substep(
+                    sampler,
+                    (cur_e, cur_n, cur_y),
+                    (0.0, 0.0, clamped_dy),
+                    radius_m,
+                )
+            {
+                cur_e = ne;
+                cur_n = nn;
+                cur_y = ny;
             }
         }
         WorldPoint::new(cur_e, cur_y, -cur_n)
     }
 
+    fn try_fly_substep(
+        &self,
+        sampler: &TerrainSampler,
+        cur: (f32, f32, f32),
+        delta: (f32, f32, f32),
+        radius_m: f32,
+    ) -> Option<(f32, f32, f32)> {
+        let (cur_e, cur_n, cur_y) = cur;
+        let mut next_e = cur_e + delta.0;
+        let mut next_n = cur_n + delta.1;
+        let mut next_y = cur_y + delta.2;
+        for _ in 0..5 {
+            let floor = flight_floor_y(sampler, MapPoint::new(next_e, next_n));
+            if next_y < floor {
+                next_y = floor;
+            }
+            if next_y > FLY_MAX_ALTITUDE_M {
+                next_y = FLY_MAX_ALTITUDE_M;
+            }
+            let mut pushed = false;
+            for solid in &self.fly_boxes {
+                let pt = MapPoint::new(next_e, next_n);
+                let Some((pe, pn)) = obb_penetration(pt, &solid.obb, radius_m) else {
+                    continue;
+                };
+                let low = solid.bottom_y - radius_m;
+                let high = solid.top_y + radius_m;
+                // Only clamp under a lintel soffit when terrain floor leaves space below it;
+                // if steep-slope flight_floor_y exceeds low, push horizontally out instead.
+                if cur_y <= low + 0.04 && next_y > low && floor <= low {
+                    next_y = low;
+                } else if cur_y >= high - 0.04 && next_y < high {
+                    next_y = high;
+                } else if next_y > low && next_y < high {
+                    next_e += pe;
+                    next_n += pn;
+                    pushed = true;
+                }
+            }
+            if !pushed {
+                break;
+            }
+        }
+        next_e = next_e.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
+        next_n = next_n.clamp(-FLY_HORIZONTAL_LIMIT_M, FLY_HORIZONTAL_LIMIT_M);
+        let floor = flight_floor_y(sampler, MapPoint::new(next_e, next_n));
+        if next_y < floor {
+            next_y = floor;
+        }
+        let crossed = self.crossed_fly_wall(
+            WorldPoint::new(cur_e, cur_y, -cur_n),
+            WorldPoint::new(next_e, next_y, -next_n),
+            radius_m,
+        );
+        if !crossed && !self.fly_blocked(sampler, next_e, next_n, next_y, radius_m) {
+            Some((next_e, next_n, next_y))
+        } else {
+            None
+        }
+    }
+
     fn crossed_fly_wall(&self, from: WorldPoint, to: WorldPoint, radius_m: f32) -> bool {
         let a = world_to_map(from);
         let b = world_to_map(to);
-        let y0 = from.y;
-        let y1 = to.y;
+        let r_slab = (radius_m * 0.92).max(0.0);
         for solid in &self.fly_boxes {
-            let z0 = obb_local_z(a, &solid.obb);
-            let z1 = obb_local_z(b, &solid.obb);
-            if z0 * z1 >= 0.0 {
+            let hx = solid.obb.half_w + r_slab;
+            let hz = solid.obb.half_d + r_slab;
+            let y_lo = solid.bottom_y - radius_m + 0.02;
+            let y_hi = solid.top_y + radius_m - 0.02;
+            if y_hi <= y_lo {
                 continue;
             }
-            let t = z0.abs() / (z0.abs() + z1.abs());
-            let y_cross = y0 + (y1 - y0) * t;
-            let low = solid.bottom_y - radius_m;
-            let high = solid.top_y + radius_m;
-            if y_cross < low || y_cross > high {
+            let p0 = [obb_local_x(a, &solid.obb), from.y, obb_local_z(a, &solid.obb)];
+            let p1 = [obb_local_x(b, &solid.obb), to.y, obb_local_z(b, &solid.obb)];
+            let min = [-hx, y_lo, -hz];
+            let max = [hx, y_hi, hz];
+            // If already trapped inside this box (e.g. steep-slope floor rose past a lintel soffit),
+            // allow moving out of it while still testing all other solids.
+            let start_inside = point_inside_aabb(p0, min, max);
+            let end_inside = point_inside_aabb(p1, min, max);
+            if start_inside && !end_inside {
                 continue;
             }
-            let cross = MapPoint::new(
-                a.east_m + (b.east_m - a.east_m) * t,
-                a.north_m + (b.north_m - a.north_m) * t,
-            );
-            if obb_local_x(cross, &solid.obb).abs() <= solid.obb.half_w + radius_m {
+            if segment_hits_aabb_slab(p0, p1, min, max) {
                 return true;
             }
         }
@@ -540,6 +688,45 @@ impl WorldColliders {
         }
         false
     }
+}
+
+fn push_watchtower_fly_boxes(fly_boxes: &mut Vec<FlyBox>, center: MapPoint, tower_gy: f32) {
+    // Timber shaft (4 canted posts)
+    fly_boxes.push(FlyBox {
+        obb: ObbCollider {
+            center,
+            half_w: 2.0,
+            half_d: 2.0,
+            cos_yaw: 1.0,
+            sin_yaw: 0.0,
+        },
+        bottom_y: tower_gy - 1.6,
+        top_y: tower_gy + 8.6,
+    });
+    // Overhanging lookout deck + parapet (hw * 2.45 / 2 ~= 2.15 m)
+    fly_boxes.push(FlyBox {
+        obb: ObbCollider {
+            center,
+            half_w: 2.25,
+            half_d: 2.25,
+            cos_yaw: 1.0,
+            sin_yaw: 0.0,
+        },
+        bottom_y: tower_gy + 6.0,
+        top_y: tower_gy + 7.4,
+    });
+    // Pyramidal shingled roof overhang (rw = 2.70 m) up to 10.5 m spire apex
+    fly_boxes.push(FlyBox {
+        obb: ObbCollider {
+            center,
+            half_w: 2.70,
+            half_d: 2.70,
+            cos_yaw: 1.0,
+            sin_yaw: 0.0,
+        },
+        bottom_y: tower_gy + 8.5,
+        top_y: tower_gy + WATCHTOWER_SPIRE_HEIGHT_M,
+    });
 }
 
 fn push_wall_fly(
@@ -656,6 +843,41 @@ fn obb_local_z(pt: MapPoint, obb: &ObbCollider) -> f32 {
     let dx = pt.east_m - obb.center.east_m;
     let dz = -(pt.north_m - obb.center.north_m);
     dx * obb.sin_yaw + dz * obb.cos_yaw
+}
+
+fn point_inside_aabb(p: [f32; 3], min: [f32; 3], max: [f32; 3]) -> bool {
+    p[0] >= min[0]
+        && p[0] <= max[0]
+        && p[1] >= min[1]
+        && p[1] <= max[1]
+        && p[2] >= min[2]
+        && p[2] <= max[2]
+}
+
+fn segment_hits_aabb_slab(p0: [f32; 3], p1: [f32; 3], min: [f32; 3], max: [f32; 3]) -> bool {
+    let mut t_min = 0.0_f32;
+    let mut t_max = 1.0_f32;
+    for axis in 0..3 {
+        let d = p1[axis] - p0[axis];
+        if d.abs() < 1e-7 {
+            if p0[axis] < min[axis] || p0[axis] > max[axis] {
+                return false;
+            }
+        } else {
+            let inv = 1.0 / d;
+            let mut t0 = (min[axis] - p0[axis]) * inv;
+            let mut t1 = (max[axis] - p0[axis]) * inv;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            t_min = t_min.max(t0);
+            t_max = t_max.min(t1);
+            if t_min > t_max {
+                return false;
+            }
+        }
+    }
+    t_max >= 0.0 && t_min <= 1.0
 }
 
 fn obb_penetration(pt: MapPoint, obb: &ObbCollider, radius_m: f32) -> Option<(f32, f32)> {
@@ -1114,5 +1336,260 @@ mod tests {
         assert!(escaped_map.east_m.abs() <= FLY_HORIZONTAL_LIMIT_M + 0.01);
         assert!(escaped_map.north_m.abs() <= FLY_HORIZONTAL_LIMIT_M + 0.01);
         assert!(escaped.y <= FLY_MAX_ALTITUDE_M + 0.01);
+    }
+
+    #[test]
+    fn diagonal_corner_and_upward_diagonal_lintel_sweeps_do_not_tunnel() {
+        let (sampler, _settlement, _hillfort, _) = load_world();
+        let radius = 0.42;
+        let center = MapPoint::new(0.0, 0.0);
+        let base_y = flight_floor_y(&sampler, center) + 8.0;
+
+        // Thin solid box to test diagonal corner sweep that never crosses z = 0
+        let box_colliders = WorldColliders {
+            obbs: Vec::new(),
+            walls: Vec::new(),
+            fly_boxes: vec![FlyBox {
+                obb: ObbCollider {
+                    center,
+                    half_w: 1.0,
+                    half_d: 1.0,
+                    cos_yaw: 1.0,
+                    sin_yaw: 0.0,
+                },
+                bottom_y: base_y - 2.0,
+                top_y: base_y + 4.0,
+            }],
+        };
+
+        // Direct slab test: diagonal segment clipping the (+x, +z) corner without crossing z = 0
+        let from_corner = world_at(MapPoint::new(0.3, -1.6), base_y);
+        let to_corner = world_at(MapPoint::new(1.6, -0.3), base_y);
+        assert!(
+            box_colliders.crossed_fly_wall(from_corner, to_corner, radius),
+            "3-axis slab test must catch diagonal corner sweep that does not cross local z = 0"
+        );
+
+        // Upward-diagonal sweep through a gatehouse lintel without crossing local z = 0
+        let lintel_colliders = WorldColliders {
+            obbs: Vec::new(),
+            walls: Vec::new(),
+            fly_boxes: vec![FlyBox {
+                obb: ObbCollider {
+                    center,
+                    half_w: 2.0,
+                    half_d: 1.5,
+                    cos_yaw: 1.0,
+                    sin_yaw: 0.0,
+                },
+                bottom_y: base_y + 2.0,
+                top_y: base_y + 4.0,
+            }],
+        };
+        let from_below = world_at(MapPoint::new(0.0, -0.6), base_y + 1.0);
+        let to_above = world_at(MapPoint::new(0.0, -2.4), base_y + 4.8);
+        assert!(
+            lintel_colliders.crossed_fly_wall(from_below, to_above, radius),
+            "3-axis slab test must catch upward-diagonal lintel sweep"
+        );
+
+        // Incremental substep check: sweeping diagonally past a wall corner must never teleport through it
+        let long_start = world_at(MapPoint::new(-3.0, -0.8), base_y);
+        let long_end = world_at(MapPoint::new(3.0, -0.8), base_y);
+        let resolved =
+            box_colliders.resolve_fly_movement(&sampler, long_start, long_end, radius);
+        let res_map = world_to_map(resolved);
+        assert!(
+            res_map.east_m < 0.0 || res_map.north_m < -1.35,
+            "incremental substep sweep tunneled through solid box: {res_map:?}"
+        );
+    }
+
+    #[test]
+    fn fly_boxes_cover_gate_anchor_eaves_watchtower_spire_woodpiles_beehives_and_steep_escape() {
+        let (sampler, settlement, hillfort, colliders) = load_world();
+        let radius = 0.42;
+
+        // 1. Majdan watchtower spire reaches 10.5 m above tower ground
+        let tower_gy = sampler.world_y(hillfort.majdan_watchtower);
+        let spire_top = colliders
+            .fly_boxes
+            .iter()
+            .filter(|b| b.obb.center.distance_to(hillfort.majdan_watchtower) < 0.5)
+            .map(|b| b.top_y)
+            .fold(f32::MIN, f32::max);
+        assert!(
+            spire_top >= tower_gy + 10.5,
+            "Majdan watchtower fly box top {spire_top} must cover 10.5 m spire (ground {tower_gy})"
+        );
+
+        // 2. Gatehouse flanking towers anchored to sampler.world_y(gate.center)
+        for gate in hillfort
+            .gates
+            .iter()
+            .chain(std::iter::once(&settlement.site12_rampart.gate))
+        {
+            let gate_gy = sampler.world_y(gate.center);
+            let half_pass = gate.passage_width_m * 0.5;
+            let c = gate.yaw_rad.cos();
+            let s = gate.yaw_rad.sin();
+            for (side, height) in [(-1.0_f32, gate.left_height_m), (1.0, gate.right_height_m)] {
+                let lx = side * (half_pass + 1.4);
+                let tc = MapPoint::new(gate.center.east_m + lx * c, gate.center.north_m + lx * s);
+                let matched = colliders
+                    .fly_boxes
+                    .iter()
+                    .find(|b| b.obb.center.distance_to(tc) < 0.15)
+                    .expect("flanking tower fly box must exist");
+                assert!(
+                    (matched.top_y - (gate_gy + height + 3.2)).abs() < 0.05,
+                    "gate {} tower top {} should anchor to gate.center ground {}",
+                    gate.id,
+                    matched.top_y,
+                    gate_gy
+                );
+            }
+        }
+
+        // 3. Dwelling roof eaves extend beyond wall footprint in fly_boxes
+        let house = settlement
+            .buildings
+            .iter()
+            .find(|b| b.kind == BuildingKind::LogHouse)
+            .unwrap();
+        let spec = house.kind.spec();
+        let has_eaves = colliders.fly_boxes.iter().any(|b| {
+            b.obb.center.distance_to(house.center) < 0.1
+                && b.obb.half_w >= spec.width_m * 0.5 + 0.65
+                && b.obb.half_d >= spec.depth_m * 0.5 + 0.70
+        });
+        assert!(has_eaves, "dwelling fly_boxes must cover overhanging roof eaves");
+
+        // 4. Woodpiles and beehives have FlyBoxes
+        let (wp, _) = settlement
+            .yards
+            .iter()
+            .find_map(|y| y.woodpile)
+            .expect("at least one woodpile");
+        assert!(
+            colliders
+                .fly_boxes
+                .iter()
+                .any(|b| b.obb.center.distance_to(wp) < 0.1),
+            "woodpile must have a FlyBox"
+        );
+        let hive = settlement.beehives.first().expect("at least one beehive");
+        assert!(
+            colliders
+                .fly_boxes
+                .iter()
+                .any(|b| b.obb.center.distance_to(hive.center) < 0.1),
+            "beehive must have a FlyBox"
+        );
+
+        // 5. Steep-slope lintel escape: if flight_floor_y exceeds a lintel soffit, horizontal escape succeeds
+        let pt = MapPoint::new(0.0, 0.0);
+        let floor = flight_floor_y(&sampler, pt);
+        let pinched = WorldColliders {
+            obbs: Vec::new(),
+            walls: Vec::new(),
+            fly_boxes: vec![FlyBox {
+                obb: ObbCollider {
+                    center: pt,
+                    half_w: 1.5,
+                    half_d: 1.2,
+                    cos_yaw: 1.0,
+                    sin_yaw: 0.0,
+                },
+                // Soffit below flight_floor_y (simulating steep-slope 4m cell support exceeding lintel soffit)
+                bottom_y: floor - 0.1,
+                top_y: floor + 2.2,
+            }],
+        };
+        let trapped = world_at(pt, floor);
+        let escape_target = world_at(MapPoint::new(0.0, 3.0), floor);
+        let escaped = pinched.resolve_fly_movement(&sampler, trapped, escape_target, radius);
+        let esc_map = world_to_map(escaped);
+        assert!(
+            esc_map.north_m > 1.5,
+            "flyer trapped where flight_floor_y > lintel soffit must escape horizontally, got {esc_map:?}"
+        );
+
+        // 6. Gatehouse flanking tower roof eaves (+0.85 m) and watchtower roof overhang (2.70 m)
+        let first_gate = &hillfort.gates[0];
+        let half_pass = first_gate.passage_width_m * 0.5;
+        let gc = first_gate.yaw_rad.cos();
+        let gs = first_gate.yaw_rad.sin();
+        let lx = -(half_pass + 1.4);
+        let tc = MapPoint::new(
+            first_gate.center.east_m + lx * gc,
+            first_gate.center.north_m + lx * gs,
+        );
+        assert!(
+            colliders.fly_boxes.iter().any(|b| {
+                b.obb.center.distance_to(tc) < 0.15
+                    && b.obb.half_w >= 2.2
+                    && b.obb.half_d >= first_gate.tower_depth_m * 0.5 + 0.80
+            }),
+            "gatehouse flanking tower roof eaves must be covered in fly_boxes"
+        );
+        assert!(
+            colliders.fly_boxes.iter().any(|b| {
+                b.obb.center.distance_to(hillfort.majdan_watchtower) < 0.15
+                    && b.obb.half_w >= 2.65
+                    && b.top_y >= tower_gy + 10.5
+            }),
+            "watchtower pyramidal roof overhang (2.70 m) must be covered in fly_boxes"
+        );
+
+        // 7. Horizontal beehive OBB uses full 0.78 m half-width and hive yaw_rad
+        if let Some(horiz_hive) = settlement.beehives.iter().find(|h| h.is_horizontal) {
+            let matched = colliders
+                .fly_boxes
+                .iter()
+                .find(|b| b.obb.center.distance_to(horiz_hive.center) < 0.1)
+                .expect("horizontal beehive FlyBox must exist");
+            assert!(matched.obb.half_w >= 0.75);
+            assert!((matched.obb.cos_yaw - horiz_hive.yaw_rad.cos()).abs() < 1e-4);
+        }
+
+        // 8. Diagonal tangential sliding along wall, roof, and lintel (including large >15m delta)
+        let slide_center = MapPoint::new(0.0, 0.0);
+        let slide_y = flight_floor_y(&sampler, slide_center) + 10.0;
+        let wall_world = WorldColliders {
+            obbs: Vec::new(),
+            walls: Vec::new(),
+            fly_boxes: vec![FlyBox {
+                obb: ObbCollider {
+                    center: slide_center,
+                    half_w: 12.0,
+                    half_d: 0.5,
+                    cos_yaw: 1.0,
+                    sin_yaw: 0.0,
+                },
+                bottom_y: slide_y - 3.0,
+                top_y: slide_y + 3.0,
+            }],
+        };
+        // Large diagonal sweep (20 m east + 4 m north into wall at north = 0) must slide east without crossing
+        let wall_start = world_at(MapPoint::new(-8.0, -1.2), slide_y);
+        let wall_end = world_at(MapPoint::new(12.0, 3.0), slide_y);
+        let wall_res = wall_world.resolve_fly_movement(&sampler, wall_start, wall_end, radius);
+        let wall_map = world_to_map(wall_res);
+        assert!(
+            wall_map.east_m > 0.0 && wall_map.north_m < -0.5,
+            "diagonal wall sweep must slide tangentially without tunneling: {wall_map:?}"
+        );
+
+        // Upward-diagonal sweep under a lintel must slide horizontally beneath the soffit without crossing
+        let lintel_start = world_at(MapPoint::new(-4.0, 0.0), slide_y - 3.5);
+        let lintel_end = world_at(MapPoint::new(4.0, 0.0), slide_y + 1.0);
+        let lintel_res =
+            wall_world.resolve_fly_movement(&sampler, lintel_start, lintel_end, radius);
+        let lintel_map = world_to_map(lintel_res);
+        assert!(
+            lintel_map.east_m > 0.0 && lintel_res.y <= slide_y - 3.0 - radius + 0.05,
+            "upward-diagonal lintel sweep must slide along soffit without tunneling: {lintel_res:?}"
+        );
     }
 }
