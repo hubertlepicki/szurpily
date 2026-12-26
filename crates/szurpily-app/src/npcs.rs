@@ -203,6 +203,7 @@ pub fn spawn_medieval_npcs(
                     .unwrap_or_else(|| sampler.world_y(init_pt))
                     + FLOATING_BOAT_RENDER_OFFSET_M
             }
+            NpcBehavior::IndoorWorkLoop { floor_y, .. } => floor_y,
             NpcBehavior::ElevatedWatch { deck, .. } | NpcBehavior::ElevatedPatrol { deck, .. } => {
                 deck.surface_y(sampler, init_pt)
             }
@@ -977,45 +978,32 @@ pub fn animate_npcs_system(
                 work_kind,
             } => {
                 let y = walkable_surface_y(sampler, *station);
-                tf.translation = Vec3::from_array(map_height_to_world(*station, y).to_array());
-                tf.rotation = Quat::from_rotation_y(*facing_yaw + (phase * 0.6).sin() * 0.12);
-
-                let (l_rot, r_rot) = match work_kind {
-                    WorkKind::HammeringAnvil => {
-                        let strike = (phase * 5.2).sin();
-                        (-0.35, -0.95 + strike * 0.72)
-                    }
-                    WorkKind::FishingWithRod => {
-                        let bob = (phase * 1.6).sin() * 0.12;
-                        (-0.25, -0.58 + bob)
-                    }
-                    WorkKind::HaulingNets => {
-                        let pull = (phase * 2.6).sin() * 0.45;
-                        (-0.65 + pull, -0.65 - pull)
-                    }
-                    WorkKind::TendingBeehives => {
-                        let puff = (phase * 1.9).sin() * 0.24;
-                        (-0.32 + puff * 0.4, -0.68 + puff)
-                    }
-                    WorkKind::ChildChores => {
-                        let toss = (phase * 3.0).sin() * 0.36;
-                        (-0.38, -0.45 + toss)
-                    }
-                    WorkKind::TendingKiln | WorkKind::TradingAtStall => {
-                        let gesture = (phase * 2.1).sin() * 0.28;
-                        (-0.25 + gesture * 0.5, -0.35 - gesture)
-                    }
-                };
-                if let Some(la) = routine.left_arm
-                    && let Ok(mut ptf) = parts.get_mut(la)
-                {
-                    ptf.rotation = Quat::from_rotation_x(l_rot);
-                }
-                if let Some(ra) = routine.right_arm
-                    && let Ok(mut ptf) = parts.get_mut(ra)
-                {
-                    ptf.rotation = Quat::from_rotation_x(r_rot);
-                }
+                animate_work_pose(
+                    &mut tf,
+                    routine,
+                    &mut parts,
+                    Vec3::from_array(map_height_to_world(*station, y).to_array()),
+                    *facing_yaw,
+                    *work_kind,
+                    phase,
+                );
+            }
+            NpcBehavior::IndoorWorkLoop {
+                station,
+                floor_y,
+                facing_yaw,
+                work_kind,
+                ..
+            } => {
+                animate_work_pose(
+                    &mut tf,
+                    routine,
+                    &mut parts,
+                    Vec3::from_array(map_height_to_world(*station, *floor_y).to_array()),
+                    *facing_yaw,
+                    *work_kind,
+                    phase,
+                );
             }
             NpcBehavior::BoatLoop {
                 waypoints,
@@ -1046,9 +1034,70 @@ pub fn animate_npcs_system(
     }
 }
 
+fn animate_work_pose(
+    tf: &mut Transform,
+    routine: &NpcRoutine,
+    parts: &mut Query<&mut Transform, Without<NpcRoutine>>,
+    world_pos: Vec3,
+    facing_yaw: f32,
+    work_kind: WorkKind,
+    phase: f32,
+) {
+    tf.translation = world_pos;
+    let yaw_sway = if work_kind == WorkKind::HammeringAnvil {
+        (phase * 0.5).sin() * 0.04
+    } else {
+        (phase * 0.6).sin() * 0.12
+    };
+    tf.rotation = Quat::from_rotation_y(facing_yaw + yaw_sway);
+
+    let (l_rot, r_rot) = match work_kind {
+        WorkKind::HammeringAnvil => {
+            // Swing from high backswing (-1.52 rad) down to -0.18 rad so hammer head strikes the 0.98 m anvil top
+            let strike = (phase * 5.2).sin() * 0.5 + 0.5;
+            (-0.55, -1.52 + strike * 1.34)
+        }
+        WorkKind::FishingWithRod => {
+            let bob = (phase * 1.6).sin() * 0.12;
+            (-0.25, -0.58 + bob)
+        }
+        WorkKind::HaulingNets => {
+            let pull = (phase * 2.6).sin() * 0.45;
+            (-0.65 + pull, -0.65 - pull)
+        }
+        WorkKind::TendingBeehives => {
+            let puff = (phase * 1.9).sin() * 0.24;
+            (-0.32 + puff * 0.4, -0.68 + puff)
+        }
+        WorkKind::ChildChores => {
+            let toss = (phase * 3.0).sin() * 0.36;
+            (-0.38, -0.45 + toss)
+        }
+        WorkKind::TendingKiln | WorkKind::TradingAtStall => {
+            let gesture = (phase * 2.1).sin() * 0.28;
+            (-0.25 + gesture * 0.5, -0.35 - gesture)
+        }
+    };
+    if let Some(la) = routine.left_arm
+        && let Ok(mut ptf) = parts.get_mut(la)
+    {
+        ptf.rotation = Quat::from_rotation_x(l_rot);
+    }
+    if let Some(ra) = routine.right_arm
+        && let Ok(mut ptf) = parts.get_mut(ra)
+    {
+        ptf.rotation = Quat::from_rotation_x(r_rot);
+    }
+}
+
 fn initial_actor_pose(behavior: &NpcBehavior, phase: f32) -> (MapPoint, f32) {
     match behavior {
         NpcBehavior::WorkLoop {
+            station,
+            facing_yaw,
+            ..
+        }
+        | NpcBehavior::IndoorWorkLoop {
             station,
             facing_yaw,
             ..

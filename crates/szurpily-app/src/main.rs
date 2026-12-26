@@ -53,7 +53,7 @@ use crate::{
     camera::spawn_camera_components,
     cli::{
         AppConfig, RunMode, parse_args, resolve_capture_jobs, skeleton_preset,
-        waterfront_pier_preset,
+        smithy_closeup_preset, waterfront_pier_preset,
     },
     headless::{HeadlessCaptureState, drive_headless_capture, setup_headless_camera},
 };
@@ -198,6 +198,7 @@ fn run_app(config: AppConfig) -> Result<(), String> {
             let (preset, start_free_fly) = match initial_preset {
                 Some(id) if id == "skeleton" => (skeleton_preset(), true),
                 Some(id) if id == "waterfront-pier" => (waterfront_pier_preset(), true),
+                Some(id) if id == "smithy-closeup" => (smithy_closeup_preset(), true),
                 Some(id) => {
                     let p = *find_preset(id)
                         .ok_or_else(|| format!("unknown camera preset: {id}"))?;

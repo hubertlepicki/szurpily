@@ -124,6 +124,16 @@ pub struct FoundationSeat {
     pub plinth_height_m: f32,
 }
 
+/// Converts building-local `(lx, lz)` offsets into a domain `MapPoint`, matching Bevy
+/// `Quat::from_rotation_y(yaw_rad)` and `world_z = -north_m`.
+pub fn building_local_to_map(center: MapPoint, yaw_rad: f32, lx: f32, lz: f32) -> MapPoint {
+    let cos = yaw_rad.cos();
+    let sin = yaw_rad.sin();
+    let wx = lx * cos + lz * sin;
+    let wz = -lx * sin + lz * cos;
+    MapPoint::new(center.east_m + wx, center.north_m - wz)
+}
+
 /// Rotated map footprint corners (in domain MapPoint space).
 pub fn footprint_corners(
     center: MapPoint,
@@ -131,21 +141,13 @@ pub fn footprint_corners(
     half_depth_m: f32,
     yaw_rad: f32,
 ) -> [MapPoint; 4] {
-    let cos = yaw_rad.cos();
-    let sin = yaw_rad.sin();
-    // Matches Bevy Quat::from_rotation_y(yaw): local (x, z) -> world (x*cos + z*sin, -x*sin + z*cos).
-    // Since world z = -north, local +z corresponds to -north_m.
     let offsets = [
         (-half_width_m, -half_depth_m),
         (half_width_m, -half_depth_m),
         (half_width_m, half_depth_m),
         (-half_width_m, half_depth_m),
     ];
-    offsets.map(|(lx, lz)| {
-        let wx = lx * cos + lz * sin;
-        let wz = -lx * sin + lz * cos;
-        MapPoint::new(center.east_m + wx, center.north_m - wz)
-    })
+    offsets.map(|(lx, lz)| building_local_to_map(center, yaw_rad, lx, lz))
 }
 
 /// Computes exact stone plinth / timber pier seating across all corners + edge midpoints.
