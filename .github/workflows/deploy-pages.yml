@@ -3,8 +3,6 @@ name: Build WASM & Deploy GitHub Pages
 on:
   push:
     branches: ["main"]
-  pull_request:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -82,13 +80,11 @@ jobs:
         run: python3 scripts/prepare_web_dist.py --out-dir dist
 
       - name: Upload GitHub Pages artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy-pages:
-    if: github.event_name != 'pull_request'
     needs: build-wasm
     runs-on: ubuntu-latest
     concurrency:
